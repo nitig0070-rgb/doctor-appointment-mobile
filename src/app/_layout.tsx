@@ -1,18 +1,64 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import {
+  DarkTheme,
+  DefaultTheme,
+  ThemeProvider,
+  Stack,
+  usePathname,
+  useRouter,
+} from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
+import React, { useEffect } from "react";
+import { useColorScheme } from "react-native";
+import { AppSessionProvider, useAppSession } from "@/context/AppSessionContext";
+import { computeRequiredAuthRedirect } from "@/features/auth/routeGuard";
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+void SplashScreen.preventAutoHideAsync();
 
-SplashScreen.preventAutoHideAsync();
+function RootGateNavigator() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const { status, profile } = useAppSession();
 
-export default function TabLayout() {
+  useEffect(() => {
+    if (status !== "booting") {
+      void SplashScreen.hideAsync().catch(() => undefined);
+    }
+    const target = computeRequiredAuthRedirect({
+      status,
+      role: profile?.role,
+      pathname,
+    });
+    if (target) {
+      router.replace(target as never);
+    }
+  }, [pathname, profile?.role, router, status]);
+
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="index" />
+      <Stack.Screen name="login" />
+      <Stack.Screen name="register" />
+      <Stack.Screen name="admin-web-only" />
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen
+        name="doctor/[doctorId]"
+        options={{ headerShown: true, title: "Doctor Slots & Booking" }}
+      />
+      <Stack.Screen
+        name="appointment/[appointmentId]"
+        options={{ headerShown: true, title: "Appointment Details" }}
+      />
+    </Stack>
+  );
+}
+
+export default function RootLayout() {
   const colorScheme = useColorScheme();
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
+    <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
+      <AppSessionProvider>
+        <RootGateNavigator />
+      </AppSessionProvider>
     </ThemeProvider>
   );
 }

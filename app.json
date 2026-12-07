@@ -8,7 +8,14 @@
     "scheme": "doctorappointmentmobile",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "infoPlist": {
+        "LSApplicationQueriesSchemes": [
+          "tez",
+          "phonepe",
+          "paytmmp"
+        ]
+      }
     },
     "android": {
       "package": "com.cybernetics.doctorappointment",
@@ -40,7 +47,8 @@
           "useSQLCipher": true
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      "./plugins/withRazorpayProguard"
     ],
     "experiments": {
       "typedRoutes": true,
