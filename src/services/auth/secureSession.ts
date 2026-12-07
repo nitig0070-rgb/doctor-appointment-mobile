@@ -1,5 +1,10 @@
 import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
+import * as SQLite from "expo-sqlite";
+import {
+  deleteDatabaseIgnoringNotFound,
+  SECURE_DATABASE_NAME,
+} from "@/database/sqliteDeleteHelper";
 import type {
   AuthoritativeUserProfile,
   OtpVerifyResponse,
@@ -108,6 +113,19 @@ export class SecureSessionManager {
 
   registerCleanupHooks(hooks: CleanupHooks): void {
     this.cleanupHooks = { ...this.cleanupHooks, ...hooks };
+  }
+
+  /**
+   * Registers a cold-start database wipe fallback only when no full EncryptedDatabaseClient
+   * hook has been registered yet, avoiding overriding active connection cleanup.
+   */
+  registerDefaultDatabaseWipeHook(wipeFn: () => Promise<void>): void {
+    if (!this.cleanupHooks.wipeEncryptedLocalData) {
+      this.cleanupHooks = {
+        ...this.cleanupHooks,
+        wipeEncryptedLocalData: wipeFn,
+      };
+    }
   }
 
   subscribe(listener: (event: SessionListenerEvent) => void): () => void {
@@ -499,11 +517,22 @@ export class SecureSessionManager {
   }
 }
 
+export function createDefaultColdStartDbWipeHook(
+  deleteDatabaseAsync: (name: string) => Promise<void> = (name) =>
+    SQLite.deleteDatabaseAsync(name)
+): () => Promise<void> {
+  return () =>
+    deleteDatabaseIgnoringNotFound(deleteDatabaseAsync, SECURE_DATABASE_NAME);
+}
+
 let defaultMobileSessionManager: SecureSessionManager | undefined;
 
 export function getDefaultMobileSessionManager(): SecureSessionManager {
   if (!defaultMobileSessionManager) {
     defaultMobileSessionManager = new SecureSessionManager();
+    defaultMobileSessionManager.registerDefaultDatabaseWipeHook(
+      createDefaultColdStartDbWipeHook()
+    );
   }
   return defaultMobileSessionManager;
 }

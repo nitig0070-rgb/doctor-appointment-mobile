@@ -12,6 +12,11 @@ jest.mock("expo-crypto", () => ({
   ),
 }));
 
+jest.mock("expo-sqlite", () => ({
+  openDatabaseAsync: jest.fn(),
+  deleteDatabaseAsync: jest.fn(async () => undefined),
+}));
+
 import {
   loadMobileEnv,
   normalizeApiBaseUrl,

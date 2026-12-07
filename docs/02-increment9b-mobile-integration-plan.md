@@ -1,6 +1,6 @@
 # Increment 9B — Expo Mobile Integration Plan (`doctor-appointment-mobile`)
 
-**Status:** Stage M1 Implemented Locally — Pending Review (Do NOT Commit or Start M2)  
+**Status:** Stage M1 Committed (`694c586`) & Stage M2 Implemented Locally — Pending Review (Do NOT Commit or Start M3)
 **Repository:** `doctor-appointment-mobile` (`Expo ~58.1.1` + `React Native 0.88.1` + `React 19.3.0` + `Expo Router ~58.0.34` + `TypeScript ~6.0.3`)  
 **Execution Order:** Begins **after** `doctor-appointment-web` Stages `W0 -> W4` are verified complete. Proceed sequentially: **M1 -> M2 -> M3 -> M4**.  
 **Constraint:** Do NOT install unapproved packages, stage files, commit, push, or deploy until approved.
@@ -126,12 +126,12 @@ When signing out (user action or unrecoverable `401` token revocation):
 - `src/services/auth/secureSession.ts` — `expo-secure-store` tokens + DB key management, single-flight refresh, fail-closed sequential logout orchestrator.
 - `src/services/api/apiClient.ts` — `12s` timeout, Bearer + `Idempotency-Key` headers, single-retry `401` refresh, offline/conflict error classifier.
 
-### Stage M2 — Encrypted SQLite Client, Migrations & Repositories
-- `src/database/client.ts` — `PRAGMA key` + fail-closed `PRAGMA cipher_version` guard + WAL mode + `deleteDatabaseAsync` cleanup helper.
-- `src/database/migrations.ts` — schema v1 (`doctors`, `doctor_slots`, `appointments`, `prescriptions`, `notifications`, `notification_meta`, `sync_queue`).
-- `src/database/domainRepository.ts` — cached doctor/slot/appointment/prescription reads, `"PENDING_LOCAL"` draft creation, server reconciliation, guarded sync merge, and failed draft Retry/Discard helpers.
-- `src/database/notificationRepository.ts` — ordered inbox queries, atomic toggle coalescing with fresh `operation_id`, guarded multi-page delta merge, local unread reconciliation.
-- `src/database/syncQueueRepository.ts` — enqueue, boot crash recovery (`'syncing' -> 'pending'`), backoff schedule, mark failed with `last_error`.
+### Stage M2 — Encrypted SQLite Client, Migrations & Read-Cache Repositories (Implemented Locally)
+- `src/database/client.ts` — Single-flight SQLCipher open (`PRAGMA key = "x'...'"`, fail-closed `PRAGMA cipher_version` verification, decryption probe, WAL/FK mode, `withExclusiveTransaction`, `wipeAndDeleteDatabase`).
+- `src/database/migrations.ts` — Schema v1 (`cached_profiles`, `doctors_cache`, `doctor_slots_cache`, `appointments_cache`, `prescriptions_cache`, `notifications_cache`, `sync_metadata`) tracked via `schema_migrations`.
+- `src/database/accessControl.ts` — Derives actor strictly from authoritative `/me` profile, rejects `ADMIN` (`ADMIN_WEB_ONLY`), unapproved doctors, suspended users, and purges foreign-account caches on account switch.
+- `src/database/profileRepository.ts`, `doctorsRepository.ts`, `appointmentsRepository.ts`, `prescriptionsRepository.ts`, `notificationsRepository.ts`, `syncMetadataRepository.ts`, `index.ts` — Parameterized, transaction-safe, role-isolated repositories (offline mutation queue deferred to Stage M3).
+- `tests/unit/m2EncryptedDatabase.test.ts` — Deterministic unit suite (using `node:sqlite` + mocked SQLCipher PRAGMA hooks; native SQLCipher disk encryption requires Android/iOS native verification).
 
 ### Stage M3 — Sync Engine, OTP Auth & Offline Appointments / Role UI
 - `src/services/sync/syncEngine.ts` — single-flight mutex, `NetInfo` + `AppState` listeners, bounded retries (`5s -> 15s -> 45s`), `409` slot-conflict preservation, sync progress observable state.

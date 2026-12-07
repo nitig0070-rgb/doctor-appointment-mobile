@@ -264,3 +264,50 @@ export interface WsTicketResponse {
   expiresInSeconds: number;
   wsEndpoint: string;
 }
+
+export interface MedicineItem {
+  name: string;
+  dosage: string;
+  frequency: string;
+  duration: string;
+  instructions?: string;
+}
+
+export type PrescriptionStatus = "ACTIVE" | "AMENDED";
+
+export interface PrescriptionView {
+  prescriptionId: string;
+  appointmentId: string;
+  patientId: string;
+  doctorId: string;
+  currentVersion: number;
+  status: PrescriptionStatus;
+  prescribedDate: string;
+  medicines: MedicineItem[];
+  diagnosisSummary?: string;
+  clinicalNotes?: string;
+  followUpDate?: string;
+  referencedReportIds?: string[];
+  createdByDoctorId: string;
+  lastAmendedByDoctorId?: string;
+  amendmentReason?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PrescriptionVersionView {
+  version: number;
+  prescriptionId: string;
+  appointmentId: string;
+  patientId: string;
+  doctorId: string;
+  prescribedDate: string;
+  medicines: MedicineItem[];
+  diagnosisSummary?: string;
+  clinicalNotes?: string;
+  followUpDate?: string;
+  referencedReportIds?: string[];
+  authorDoctorId: string;
+  amendmentReason?: string;
+  createdAt: string;
+}

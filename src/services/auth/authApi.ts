@@ -4,6 +4,7 @@ import {
   type MobileApiClient,
 } from "@/services/api/apiClient";
 import {
+  createDefaultColdStartDbWipeHook,
   getDefaultMobileSessionManager,
   type LogoutCleanupResult,
   type SecureSessionManager,
@@ -76,9 +77,16 @@ export function parseAccountRestriction(
 export function createMobileAuthApi(deps?: {
   apiClient?: MobileApiClient;
   sessionManager?: SecureSessionManager;
+  deleteDatabaseAsync?: (name: string) => Promise<void>;
 }) {
   const api = deps?.apiClient ?? getDefaultMobileApiClient();
   const session = deps?.sessionManager ?? getDefaultMobileSessionManager();
+
+  // Ensure cold-start WIPE_PENDING recovery can still delete the DB file even before
+  // EncryptedDatabaseClient has been constructed.
+  session.registerDefaultDatabaseWipeHook(
+    createDefaultColdStartDbWipeHook(deps?.deleteDatabaseAsync)
+  );
 
   async function enforceMobileProfileAuthority(
     profile: AuthoritativeUserProfile
