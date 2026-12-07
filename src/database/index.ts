@@ -54,6 +54,19 @@ import {
   type SyncMetadataRepository,
 } from "@/database/syncMetadataRepository";
 import {
+  assertSupportedOfflineMutation,
+  createSyncQueueRepository,
+  type CreateAppointmentQueuePayload,
+  type MarkAllNotificationsReadQueuePayload,
+  type NotificationToggleQueuePayload,
+  type OfflineMutationType,
+  type SyncQueueEntityType,
+  type SyncQueueItemRecord,
+  type SyncQueuePayload,
+  type SyncQueueRepository,
+  type SyncQueueStatus,
+} from "@/database/syncQueueRepository";
+import {
   CacheAuthorizationError,
   type CacheActorContext,
   type CacheAuthorizationErrorCode,
@@ -84,6 +97,8 @@ export {
   createPrescriptionsRepository,
   createProfileRepository,
   createSyncMetadataRepository,
+  createSyncQueueRepository,
+  assertSupportedOfflineMutation,
 };
 
 export type {
@@ -95,9 +110,13 @@ export type {
   CachedNotificationRecord,
   CachedPrescriptionRecord,
   CachedProfileRecord,
+  CreateAppointmentQueuePayload,
   DatabaseSecurityErrorCode,
   DoctorsRepository,
+  MarkAllNotificationsReadQueuePayload,
   NotificationsRepository,
+  NotificationToggleQueuePayload,
+  OfflineMutationType,
   PrescriptionsRepository,
   ProfileRepository,
   SqlBindValue,
@@ -109,6 +128,11 @@ export type {
   SyncEntityKey,
   SyncMetadataRecord,
   SyncMetadataRepository,
+  SyncQueueEntityType,
+  SyncQueueItemRecord,
+  SyncQueuePayload,
+  SyncQueueRepository,
+  SyncQueueStatus,
 };
 
 export interface MobileOfflineRepositories {
@@ -119,6 +143,7 @@ export interface MobileOfflineRepositories {
   prescriptions: PrescriptionsRepository;
   notifications: NotificationsRepository;
   syncMetadata: SyncMetadataRepository;
+  syncQueue: SyncQueueRepository;
 }
 
 export function createMobileOfflineRepositories(deps?: {
@@ -144,5 +169,6 @@ export function createMobileOfflineRepositories(deps?: {
     prescriptions: createPrescriptionsRepository(shared),
     notifications: createNotificationsRepository(shared),
     syncMetadata: createSyncMetadataRepository(shared),
+    syncQueue: createSyncQueueRepository(shared),
   };
 }

@@ -52,7 +52,7 @@ export interface AppliedMigrationRecord {
   applied_at: string;
 }
 
-export const CURRENT_SCHEMA_VERSION = 1;
+export const CURRENT_SCHEMA_VERSION = 2;
 
 /**
  * Ordered, idempotent Stage M2 SQLite schema migrations.
@@ -221,6 +221,44 @@ export const DATABASE_MIGRATIONS: readonly SqlMigrationDefinition[] = [
         PRIMARY KEY (owner_user_id, entity_key),
         FOREIGN KEY (owner_user_id) REFERENCES cached_profiles(owner_user_id) ON DELETE CASCADE
       );`,
+    ],
+  },
+  {
+    version: 2,
+    name: "m3_offline_sync_queue_and_draft_errors",
+    statements: [
+      `ALTER TABLE appointments_cache ADD COLUMN local_error_code TEXT;`,
+      `ALTER TABLE appointments_cache ADD COLUMN local_error_message TEXT;`,
+
+      `CREATE TABLE IF NOT EXISTS sync_queue (
+        queue_id TEXT NOT NULL,
+        owner_user_id TEXT NOT NULL,
+        entity_type TEXT NOT NULL CHECK (entity_type IN ('APPOINTMENT', 'NOTIFICATION')),
+        entity_id TEXT NOT NULL,
+        mutation_type TEXT NOT NULL CHECK (mutation_type IN (
+          'CREATE_APPOINTMENT',
+          'MARK_NOTIFICATION_READ',
+          'MARK_NOTIFICATION_UNREAD',
+          'MARK_ALL_NOTIFICATIONS_READ'
+        )),
+        payload_json TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        retry_count INTEGER NOT NULL DEFAULT 0,
+        next_retry_at TEXT,
+        status TEXT NOT NULL CHECK (status IN ('pending', 'syncing', 'failed')),
+        last_error_code TEXT,
+        last_error_message TEXT,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (owner_user_id, queue_id),
+        FOREIGN KEY (owner_user_id) REFERENCES cached_profiles(owner_user_id) ON DELETE CASCADE
+      );`,
+
+      `CREATE INDEX IF NOT EXISTS idx_sync_queue_owner_status_created
+        ON sync_queue (owner_user_id, status, created_at ASC, queue_id ASC);`,
+
+      `CREATE INDEX IF NOT EXISTS idx_sync_queue_owner_entity
+        ON sync_queue (owner_user_id, entity_type, entity_id, status);`,
     ],
   },
 ];

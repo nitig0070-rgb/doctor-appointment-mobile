@@ -491,8 +491,8 @@ describe("Stage M2 — SQLCipher Initialization & Connection Reuse", () => {
     expect("withExclusiveTransactionAsync" in db).toBe(false);
 
     const applied = await getAppliedMigrations(db);
-    expect(applied).toHaveLength(1);
-    expect(applied[0].version).toBe(CURRENT_SCHEMA_VERSION);
+    expect(applied).toHaveLength(CURRENT_SCHEMA_VERSION);
+    expect(applied[applied.length - 1].version).toBe(CURRENT_SCHEMA_VERSION);
   });
 
   it("enforces session.hasTokens() inside initialize()", async () => {
@@ -616,7 +616,7 @@ describe("Stage M2 — Serialized Transactions, Foreign Keys & Migration Idempot
     expect(v2).toBe(CURRENT_SCHEMA_VERSION);
 
     const applied = await getAppliedMigrations(db);
-    expect(applied).toHaveLength(1);
+    expect(applied).toHaveLength(CURRENT_SCHEMA_VERSION);
   });
 
   it("serializes concurrent transactions without interleaving and preserves foreign keys on the active connection", async () => {

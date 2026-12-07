@@ -18,6 +18,8 @@ export interface CachedAppointmentRecord
   extends Omit<AppointmentView, "status"> {
   status: LocalAppointmentStatus;
   syncStatus: SyncStatus;
+  localErrorCode?: string;
+  localErrorMessage?: string;
   cachedAt: string;
 }
 
@@ -39,6 +41,8 @@ interface AppointmentCacheRow {
   version: number | null;
   status_reason: string | null;
   sync_status: SyncStatus;
+  local_error_code?: string | null;
+  local_error_message?: string | null;
   created_at: string;
   updated_at: string;
   cached_at: string;
@@ -92,6 +96,10 @@ function mapAppointmentRow(row: AppointmentCacheRow): CachedAppointmentRecord {
     ...(row.version !== null ? { version: row.version } : {}),
     ...(row.status_reason !== null ? { statusReason: row.status_reason } : {}),
     syncStatus: row.sync_status,
+    ...(row.local_error_code ? { localErrorCode: row.local_error_code } : {}),
+    ...(row.local_error_message
+      ? { localErrorMessage: row.local_error_message }
+      : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     cachedAt: row.cached_at,
@@ -150,9 +158,12 @@ export function createAppointmentsRepository(deps: {
               version = excluded.version,
               status_reason = excluded.status_reason,
               sync_status = 'synced',
+              local_error_code = NULL,
+              local_error_message = NULL,
               created_at = excluded.created_at,
               updated_at = excluded.updated_at,
-              cached_at = excluded.cached_at;`,
+              cached_at = excluded.cached_at
+            WHERE appointments_cache.status <> 'PENDING_LOCAL';`,
             [
               actor.userId,
               appt.appointmentId,

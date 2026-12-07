@@ -311,3 +311,159 @@ export interface PrescriptionVersionView {
   amendmentReason?: string;
   createdAt: string;
 }
+
+export interface PrescriptionMutationResponse {
+  prescription: PrescriptionView;
+  replayed: boolean;
+}
+
+export type AllowedReportMimeType =
+  | "application/pdf"
+  | "image/jpeg"
+  | "image/png";
+
+export type ReportStatus =
+  | "PENDING_UPLOAD"
+  | "CONFIRMING"
+  | "CONFIRMED"
+  | "EXPIRED"
+  | "REJECTED_CONTENT";
+
+export interface SanitizedReportView {
+  reportId: string;
+  appointmentId: string;
+  patientId: string;
+  doctorId: string;
+  fileName: string;
+  contentType: AllowedReportMimeType;
+  declaredSizeBytes: number;
+  actualSizeBytes?: number;
+  status: ReportStatus;
+  expiresAt: number;
+  confirmedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RequestReportUploadUrlInput {
+  fileName: string;
+  contentType: AllowedReportMimeType;
+  sizeBytes: number;
+}
+
+export interface RequestReportUploadUrlResponse {
+  report: SanitizedReportView;
+  uploadUrl: string;
+  expiresInSeconds: number;
+  requiredHeaders: Record<string, string>;
+}
+
+export interface ConfirmReportUploadResponse {
+  report: SanitizedReportView;
+  idempotent: boolean;
+}
+
+export interface ReportDownloadUrlResponse {
+  report: SanitizedReportView;
+  downloadUrl: string;
+  expiresInSeconds: number;
+}
+
+export interface SanitizedPaymentOrderView {
+  appointmentId: string;
+  orderGeneration: number;
+  razorpayOrderId?: string;
+  receipt: string;
+  amountPaise: number;
+  currency: "INR";
+  orderStatus: "CREATING" | "CREATED" | "PAID" | "FAILED" | "EXPIRED";
+  appointmentPaymentStatus: PaymentStatus;
+  capturedAmountPaise: number;
+  refundedAmountPaise: number;
+  pendingRefundAmountPaise: number;
+  refundRecommended?: boolean;
+  attemptCount: number;
+  orderExpiresAt?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SanitizedPaymentAttemptView {
+  attemptId: string;
+  appointmentId: string;
+  razorpayOrderId: string;
+  razorpayPaymentId?: string;
+  amountPaise: number;
+  currency: "INR";
+  status: "CREATED" | "AUTHORIZED" | "CAPTURED" | "FAILED";
+  source: "CLIENT_VERIFY" | "CLIENT_FAIL" | "WEBHOOK" | "RECOVERY";
+  failureCode?: string;
+  failureDescription?: string;
+  failureSource?: string;
+  duplicateCaptureNeedsRefund?: boolean;
+  createdAt: string;
+  capturedAt?: string;
+  failedAt?: string;
+}
+
+export interface SanitizedRefundView {
+  refundId: string;
+  appointmentId: string;
+  razorpayPaymentId: string;
+  razorpayRefundId?: string;
+  amountPaise: number;
+  currency: "INR";
+  reason: string;
+  status: "INITIATED" | "PROCESSED" | "FAILED";
+  exhausted?: boolean;
+  failureReason?: string;
+  createdAt: string;
+  processedAt?: string;
+}
+
+export interface CreatePaymentOrderResponse {
+  paymentOrder: SanitizedPaymentOrderView;
+  checkout: {
+    keyId: string;
+    orderId: string;
+    amountPaise: number;
+    currency: "INR";
+    receipt: string;
+    appointmentId: string;
+  };
+  reusedOrder: boolean;
+  replayed: boolean;
+}
+
+export interface VerifyPaymentResponse {
+  paymentOrder: SanitizedPaymentOrderView;
+  appointmentPaymentStatus: PaymentStatus;
+  alreadyPaid: boolean;
+}
+
+export interface RecordPaymentFailureResponse {
+  attempt: SanitizedPaymentAttemptView;
+  appointmentPaymentStatus: PaymentStatus;
+  replayed: boolean;
+}
+
+export interface AppointmentPaymentsResponse {
+  order: SanitizedPaymentOrderView | null;
+  attempts: SanitizedPaymentAttemptView[];
+  refunds: SanitizedRefundView[];
+  nextCursor?: string;
+  hasMore: boolean;
+}
+
+export interface NotificationMutationResponse {
+  notification: SanitizedNotificationView;
+  unreadCount: number;
+  alreadyInState: boolean;
+  replayed: boolean;
+}
+
+export interface MarkAllNotificationsReadResponse {
+  updatedCount: number;
+  unreadCount: number;
+  hasMore: boolean;
+}

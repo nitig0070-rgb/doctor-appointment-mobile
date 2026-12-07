@@ -145,6 +145,19 @@ async function parseErrorResponse(res: Response): Promise<ApiClientError> {
   });
 }
 
+function createExternalAbortError(reason?: unknown): Error {
+  if (reason instanceof Error) {
+    return reason;
+  }
+  const err = new Error(
+    typeof reason === "string" && reason.trim()
+      ? reason
+      : "The request was aborted."
+  );
+  err.name = "AbortError";
+  return err;
+}
+
 function createAbortSignal(
   timeoutMs: number,
   externalSignal?: AbortSignal
@@ -240,11 +253,18 @@ export function createMobileApiClient(options?: {
     opts: ApiRequestOptions,
     isRetryAfter401: boolean
   ): Promise<T> {
+    if (opts.signal?.aborted) {
+      throw createExternalAbortError(opts.signal.reason);
+    }
+
     const authRequired = opts.authRequired !== false;
     let bearerToken: string | null = null;
 
     if (authRequired) {
       bearerToken = await session.getValidAccessToken();
+      if (opts.signal?.aborted) {
+        throw createExternalAbortError(opts.signal.reason);
+      }
       if (!bearerToken) {
         throw new ApiClientError({
           status: 401,
@@ -301,6 +321,9 @@ export function createMobileApiClient(options?: {
           isTimeout: true,
         });
       }
+      if (opts.signal?.aborted) {
+        throw createExternalAbortError(opts.signal.reason);
+      }
       throw new ApiClientError({
         status: 0,
         code: "NETWORK_ERROR",
@@ -311,10 +334,20 @@ export function createMobileApiClient(options?: {
       timeout.cleanup();
     }
 
+    if (opts.signal?.aborted && !timeout.didTimeout()) {
+      throw createExternalAbortError(opts.signal.reason);
+    }
+
     if (res.status === 401 && authRequired && !isRetryAfter401 && bearerToken) {
       try {
         await session.refreshAfterUnauthorized(bearerToken);
-      } catch {
+        if (opts.signal?.aborted) {
+          throw createExternalAbortError(opts.signal.reason);
+        }
+      } catch (refreshErr) {
+        if (opts.signal?.aborted) {
+          throw createExternalAbortError(opts.signal.reason ?? refreshErr);
+        }
         throw new ApiClientError({
           status: 401,
           code: "UNAUTHORIZED",
@@ -336,7 +369,11 @@ export function createMobileApiClient(options?: {
       return undefined as T;
     }
 
-    return (await res.json()) as T;
+    const parsed = (await res.json()) as T;
+    if (opts.signal?.aborted && !timeout.didTimeout()) {
+      throw createExternalAbortError(opts.signal.reason);
+    }
+    return parsed;
   }
 
   return {

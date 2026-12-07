@@ -373,6 +373,7 @@ export class EncryptedDatabaseClient {
       if (handle) {
         try {
           await executeTransactionOnConnection(handle, async (txn) => {
+            await txn.execAsync("DELETE FROM sync_queue;");
             await txn.execAsync("DELETE FROM sync_metadata;");
             await txn.execAsync("DELETE FROM notifications_cache;");
             await txn.execAsync("DELETE FROM prescriptions_cache;");
