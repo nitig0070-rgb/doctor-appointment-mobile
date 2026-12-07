@@ -28,6 +28,7 @@ import {
   createMobileApiClient,
   generateIdempotencyKey,
 } from "@/services/api/apiClient";
+import { createMobilePortalApi } from "@/services/api/portalApi";
 import {
   createMobileAuthApi,
   parseAccountRestriction,
@@ -584,6 +585,11 @@ describe("Stage M1 — MobileAuthApi contracts & authorization", () => {
         approvalStatus: "SUSPENDED",
         message: "Your account has been suspended.",
       },
+      {
+        reason: "DOCTOR_REJECTED",
+        approvalStatus: "REJECTED",
+        message: "Doctor application was rejected by Admin.",
+      },
     ]) {
       const store = createMemorySecureStore();
       const session = new SecureSessionManager({
@@ -701,5 +707,96 @@ describe("Stage M1 — MobileAuthApi contracts & authorization", () => {
     expect(session.hasTokens()).toBe(false);
     expect(session.getAuthoritativeProfile()).toBeNull();
     expect(store.data.get(SECURE_KEYS.ACCESS_TOKEN)).toBeUndefined();
+  });
+
+  it("calls doctor profile GET/PATCH and authorized patients endpoints cleanly through portalApi", async () => {
+    const store = createMemorySecureStore();
+    const session = new SecureSessionManager({
+      store,
+      nowMs: () => 1_700_000_000_000,
+    });
+    await session.setLoginTokens({
+      accessToken: "acc-doc",
+      idToken: "id-doc",
+      refreshToken: "ref-doc",
+      expiresIn: 3600,
+      user: {
+        userId: "doc-u1",
+        email: "doc@clinic.com",
+        name: "Dr. Nair",
+        role: "DOCTOR",
+        doctorId: "doc-1",
+      },
+    });
+
+    const recordedCalls: Array<{ url: string; method: string; body?: unknown }> =
+      [];
+    const fetchMock = jest.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      const urlStr = String(url);
+      const method = init?.method ?? "GET";
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      recordedCalls.push({ url: urlStr, method, body });
+
+      if (urlStr.endsWith("/doctor/profile")) {
+        return makeJsonResponse(200, {
+          doctor: {
+            doctorId: "doc-1",
+            userId: "doc-u1",
+            name: (body as { name?: string } | undefined)?.name ?? "Dr. Nair",
+            email: "doc@clinic.com",
+            specialty: "Cardiology",
+            qualifications: "MBBS, DM",
+            experienceYears: 10,
+            consultationFeeInr: 900,
+            approvalStatus: "APPROVED",
+            version: 1,
+            createdAt: "2026-12-01T00:00:00Z",
+            updatedAt: "2026-12-01T00:00:00Z",
+          },
+        });
+      }
+      if (urlStr.includes("/doctor/patients")) {
+        return makeJsonResponse(200, {
+          items: [
+            {
+              patientId: "pat-1",
+              patientName: "Asha Verma",
+              appointmentCount: 2,
+              latestAppointmentId: "appt-1",
+              latestAppointmentDate: "2026-12-10",
+              latestStartTime: "10:00",
+              latestStatus: "CONFIRMED",
+            },
+          ],
+          hasMore: false,
+        });
+      }
+      return makeJsonResponse(404, { error: { code: "NOT_FOUND", message: "Not found" } });
+    });
+
+    const apiClient = createMobileApiClient({
+      apiBaseUrl: "https://api.example.com",
+      sessionManager: session,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+    const portalApi = createMobilePortalApi({ apiClient });
+
+    const prof = await portalApi.getDoctorProfile();
+    expect(prof.doctor.doctorId).toBe("doc-1");
+
+    const updated = await portalApi.updateDoctorProfile({
+      name: "Dr. Meera Nair",
+      specialty: "Cardiology",
+      qualifications: "MBBS, DM",
+      experienceYears: 10,
+      consultationFeeInr: 900,
+    });
+    expect(updated.doctor.name).toBe("Dr. Meera Nair");
+
+    const patients = await portalApi.listDoctorPatients({ q: "Asha" });
+    expect(patients.items).toHaveLength(1);
+    expect(patients.items[0].patientId).toBe("pat-1");
+    expect(recordedCalls.some((c) => c.method === "PATCH" && c.url.endsWith("/doctor/profile"))).toBe(true);
+    expect(recordedCalls.some((c) => c.method === "GET" && c.url.includes("/doctor/patients"))).toBe(true);
   });
 });

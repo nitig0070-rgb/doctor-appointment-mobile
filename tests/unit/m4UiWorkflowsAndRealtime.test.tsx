@@ -61,14 +61,19 @@ import {
 } from "@/database";
 import {
   AppSessionProvider,
+  useAppSession,
   type AppSessionOverrides,
 } from "@/context/AppSessionContext";
+import { ApiClientError } from "@/services/api/apiClient";
 import { AppointmentDetailScreen } from "@/features/appointments/AppointmentDetailScreen";
 import { AdminWebOnlyScreen } from "@/features/auth/AdminWebOnlyScreen";
+import { DoctorRegisterScreen } from "@/features/auth/DoctorRegisterScreen";
 import { LoginScreen } from "@/features/auth/LoginScreen";
 import { RegisterScreen } from "@/features/auth/RegisterScreen";
 import { computeRequiredAuthRedirect } from "@/features/auth/routeGuard";
 import { DoctorBookingScreen } from "@/features/doctors/DoctorBookingScreen";
+import { AccountSyncScreen } from "@/features/dashboard/AccountSyncScreen";
+import { DashboardScreen } from "@/features/dashboard/DashboardScreen";
 import { NotificationsScreen } from "@/features/notifications/NotificationsScreen";
 import { PrescriptionsScreen } from "@/features/prescriptions/PrescriptionsScreen";
 import {
@@ -287,6 +292,30 @@ async function buildUiHarness(params?: {
       timezone: "Asia/Kolkata",
       slots: [SAMPLE_SLOT],
     })),
+    getDoctorProfile: jest.fn(async () => ({
+      doctor: SAMPLE_DOCTOR,
+    })),
+    updateDoctorProfile: jest.fn(async (input) => ({
+      doctor: {
+        ...SAMPLE_DOCTOR,
+        ...input,
+        version: SAMPLE_DOCTOR.version + 1,
+      },
+    })),
+    listDoctorPatients: jest.fn(async () => ({
+      items: [
+        {
+          patientId: "pat-1",
+          patientName: "Patient One",
+          appointmentCount: 2,
+          latestAppointmentId: "appt-1",
+          latestAppointmentDate: "2026-12-08",
+          latestStartTime: "10:00",
+          latestStatus: "CONFIRMED" as const,
+        },
+      ],
+      hasMore: false,
+    })),
     bookAppointment: jest.fn(async () => ({
       appointment: { ...SAMPLE_APPT, appointmentId: "appt-booked-online" },
       replayed: false,
@@ -413,6 +442,11 @@ async function buildUiHarness(params?: {
       email: "pat@example.com",
       message: "Check email",
     })),
+    registerDoctor: jest.fn(async () => ({
+      status: "CONFIRMATION_REQUIRED",
+      email: "dr.***@clinic.com",
+      message: "Check email",
+    })),
     confirmRegistration: jest.fn(async () => ({
       confirmed: true,
       role: "PATIENT",
@@ -498,6 +532,19 @@ describe("Stage M4 — Navigation & Role Guards", () => {
     expect(
       computeRequiredAuthRedirect({ status: "unauthenticated", pathname: "/register" })
     ).toBeNull();
+    expect(
+      computeRequiredAuthRedirect({ status: "unauthenticated", pathname: "/doctor-login" })
+    ).toBeNull();
+    expect(
+      computeRequiredAuthRedirect({ status: "unauthenticated", pathname: "/doctor-register" })
+    ).toBeNull();
+    expect(
+      computeRequiredAuthRedirect({
+        status: "authenticated",
+        role: "DOCTOR",
+        pathname: "/doctor-login",
+      })
+    ).toBe("/(tabs)");
 
     expect(
       computeRequiredAuthRedirect({
@@ -599,6 +646,75 @@ describe("Stage M4 — Authentication & Admin Restriction Screens", () => {
     expect(view.getByText("Administrator Access Is Web-Only")).toBeTruthy();
     await fireEvent.press(view.getByTestId("admin-return-login-button"));
     expect(mockReplace).toHaveBeenCalledWith("/login");
+  });
+
+  it("renders mobile Doctor Signup and Doctor Sign In screens", async () => {
+    const { overrides, authApi } = await buildUiHarness({
+      profile: null,
+      authOverrides: {
+        confirmRegistration: jest.fn(async () => ({
+          confirmed: true as const,
+          role: "DOCTOR" as const,
+          approvalStatus: "PENDING_APPROVAL" as const,
+          nextStep: "ADMIN_APPROVAL_REQUIRED" as const,
+        })),
+      },
+    });
+
+    const docRegView = await render(
+      <AppSessionProvider overrides={overrides}>
+        <DoctorRegisterScreen />
+      </AppSessionProvider>
+    );
+
+    expect(docRegView.getByText("Doctor Registration")).toBeTruthy();
+    await fireEvent.changeText(
+      docRegView.getByTestId("doc-register-name-input"),
+      "Dr. Asha Mehta"
+    );
+    await fireEvent.changeText(
+      docRegView.getByTestId("doc-register-email-input"),
+      "dr.asha@clinic.com"
+    );
+    await fireEvent.changeText(
+      docRegView.getByTestId("doc-register-specialty-input"),
+      "Cardiology"
+    );
+    await fireEvent.changeText(
+      docRegView.getByTestId("doc-register-qual-input"),
+      "MBBS, MD"
+    );
+    await fireEvent.press(docRegView.getByTestId("doc-register-submit-button"));
+
+    await waitFor(() => {
+      expect(authApi.registerDoctor).toHaveBeenCalledWith({
+        name: "Dr. Asha Mehta",
+        email: "dr.asha@clinic.com",
+        specialty: "Cardiology",
+        qualifications: "MBBS, MD",
+        experienceYears: 5,
+        consultationFeeInr: 500,
+      });
+    });
+
+    await fireEvent.changeText(
+      docRegView.getByTestId("doc-register-code-input"),
+      "123456"
+    );
+    await fireEvent.press(docRegView.getByTestId("doc-confirm-register-button"));
+
+    await waitFor(() => {
+      expect(docRegView.getByTestId("doc-pending-approval-title")).toBeTruthy();
+    });
+    await fireEvent.press(docRegView.getByTestId("doc-go-login-button"));
+    expect(mockReplace).toHaveBeenCalledWith("/doctor-login");
+
+    const docLoginView = await render(
+      <AppSessionProvider overrides={overrides}>
+        <LoginScreen portal="doctor" />
+      </AppSessionProvider>
+    );
+    expect(docLoginView.getByText("Clinician Sign In")).toBeTruthy();
   });
 });
 
@@ -1154,5 +1270,188 @@ describe("Stage M4 — Realtime Ticket WebSocket, Reports & Payments Online Guar
       expect.objectContaining({ method: "PUT" })
     );
     expect(uploaded.report.status).toBe("CONFIRMED");
+  });
+
+  it("supports Doctor Dashboard Authorized Patients view and Doctor Profile editing in AccountSyncScreen", async () => {
+    const docHarness = await buildUiHarness({ profile: DOCTOR_PROFILE, isOnline: true });
+
+    const dash = await render(
+      <AppSessionProvider overrides={docHarness.overrides}>
+        <DashboardScreen />
+      </AppSessionProvider>
+    );
+
+    await waitFor(() => {
+      expect(dash.getByTestId("doctor-view-patients-tab")).toBeTruthy();
+    });
+
+    await fireEvent.press(dash.getByTestId("doctor-view-patients-tab"));
+
+    await waitFor(() => {
+      expect(docHarness.portalApi.listDoctorPatients).toHaveBeenCalled();
+    });
+    await waitFor(() => {
+      expect(dash.getByText("Patient One")).toBeTruthy();
+    });
+    await dash.unmount();
+
+    const profView = await render(
+      <AppSessionProvider overrides={docHarness.overrides}>
+        <AccountSyncScreen />
+      </AppSessionProvider>
+    );
+
+    await waitFor(() => {
+      expect(profView.getByTestId("doctor-profile-specialty-input").props.value).toBe(
+        "Cardiology"
+      );
+    });
+
+    await fireEvent.changeText(
+      profView.getByTestId("doctor-profile-fee-input"),
+      "950"
+    );
+    await fireEvent.press(profView.getByTestId("save-doctor-profile-button"));
+
+    await waitFor(() => {
+      expect(docHarness.portalApi.updateDoctorProfile).toHaveBeenCalledWith(
+        expect.objectContaining({ consultationFeeInr: 950 })
+      );
+    });
+    await waitFor(() => {
+      expect(profView.getByTestId("doctor-profile-success")).toBeTruthy();
+    });
+    await profView.unmount();
+  });
+
+  it("re-syncs authoritative /me after silent refresh and enforces ADMIN_WEB_ONLY, ACCOUNT_SUSPENDED, and role promotion", async () => {
+    const { Text, View } = jest.requireActual<typeof import("react-native")>("react-native");
+
+    function SessionProbe() {
+      const { status, profile, restriction } = useAppSession();
+      return (
+        <View>
+          <Text testID="probe-status">{status}</Text>
+          <Text testID="probe-role">{profile?.role ?? "NONE"}</Text>
+          <Text testID="probe-reason">{restriction?.reason ?? "NONE"}</Text>
+        </View>
+      );
+    }
+
+    // Scenario 1: Patient silently refreshes and backend returns promoted DOCTOR profile -> live UI updates
+    const promoHarness = await buildUiHarness({
+      profile: PATIENT_PROFILE,
+      isOnline: true,
+    });
+    let nextAcc = "acc-promo-2";
+    promoHarness.sessionManager.setRefreshHandler(async () => ({
+      accessToken: nextAcc,
+      idToken: "id-promo-2",
+      expiresIn: 3600,
+    }));
+    (promoHarness.authApi.getMe as jest.Mock).mockResolvedValue(DOCTOR_PROFILE);
+
+    const promoTree = await render(
+      <AppSessionProvider overrides={promoHarness.overrides}>
+        <SessionProbe />
+        <DashboardScreen />
+      </AppSessionProvider>
+    );
+
+    await waitFor(() => {
+      expect(promoTree.getByTestId("probe-status").props.children).toBe("authenticated");
+      expect(promoTree.getByTestId("probe-role").props.children).toBe("PATIENT");
+    });
+
+    await act(async () => {
+      await promoHarness.sessionManager.refreshAccessToken();
+    });
+
+    await waitFor(() => {
+      expect(promoHarness.authApi.getMe).toHaveBeenCalled();
+      expect(promoTree.getByTestId("probe-role").props.children).toBe("DOCTOR");
+      expect(promoTree.getByTestId("doctor-view-patients-tab")).toBeTruthy();
+    });
+    await promoTree.unmount();
+
+    // Scenario 2: User silently refreshes and backend /me returns ADMIN -> fail-closed ADMIN_WEB_ONLY logout
+    const adminHarness = await buildUiHarness({
+      profile: PATIENT_PROFILE,
+      isOnline: true,
+    });
+    nextAcc = "acc-admin-2";
+    adminHarness.sessionManager.setRefreshHandler(async () => ({
+      accessToken: nextAcc,
+      idToken: "id-admin-2",
+      expiresIn: 3600,
+    }));
+    (adminHarness.authApi.getMe as jest.Mock).mockResolvedValue({
+      ...PATIENT_PROFILE,
+      role: "ADMIN",
+    });
+
+    const adminTree = await render(
+      <AppSessionProvider overrides={adminHarness.overrides}>
+        <SessionProbe />
+      </AppSessionProvider>
+    );
+
+    await waitFor(() => {
+      expect(adminTree.getByTestId("probe-status").props.children).toBe("authenticated");
+    });
+
+    await act(async () => {
+      await adminHarness.sessionManager.refreshAccessToken();
+    });
+
+    await waitFor(() => {
+      expect(adminTree.getByTestId("probe-status").props.children).toBe("admin_web_only");
+      expect(adminTree.getByTestId("probe-reason").props.children).toBe("ADMIN_WEB_ONLY");
+    });
+    expect(adminHarness.sessionManager.getAccessToken()).toBeNull();
+    await adminTree.unmount();
+
+    // Scenario 3: User silently refreshes and /me rejects 403 ACCOUNT_SUSPENDED -> restricted fail-closed logout
+    const suspHarness = await buildUiHarness({
+      profile: PATIENT_PROFILE,
+      isOnline: true,
+    });
+    suspHarness.sessionManager.setRefreshHandler(async () => ({
+      accessToken: "acc-susp-2",
+      idToken: "id-susp-2",
+      expiresIn: 3600,
+    }));
+    (suspHarness.authApi.getMe as jest.Mock).mockRejectedValue(
+      new ApiClientError({
+        status: 403,
+        code: "FORBIDDEN",
+        message: "Account is suspended",
+        details: {
+          reason: "ACCOUNT_SUSPENDED",
+          approvalStatus: "SUSPENDED",
+        },
+      })
+    );
+
+    const suspTree = await render(
+      <AppSessionProvider overrides={suspHarness.overrides}>
+        <SessionProbe />
+      </AppSessionProvider>
+    );
+
+    await waitFor(() => {
+      expect(suspTree.getByTestId("probe-status").props.children).toBe("authenticated");
+    });
+
+    await act(async () => {
+      await suspHarness.sessionManager.refreshAccessToken();
+    });
+
+    await waitFor(() => {
+      expect(suspTree.getByTestId("probe-status").props.children).toBe("restricted");
+      expect(suspTree.getByTestId("probe-reason").props.children).toBe("ACCOUNT_SUSPENDED");
+    });
+    expect(suspHarness.sessionManager.getAccessToken()).toBeNull();
+    await suspTree.unmount();
   });
 });

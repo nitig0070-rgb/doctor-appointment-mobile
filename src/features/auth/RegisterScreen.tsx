@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
@@ -10,6 +10,7 @@ import {
   StatusPill,
 } from "@/components/ui/MobilePrimitives";
 import { useAppSession } from "@/context/AppSessionContext";
+import { EmailConfirmationSection } from "@/features/auth/EmailConfirmationSection";
 
 export function RegisterScreen() {
   const router = useRouter();
@@ -17,20 +18,10 @@ export function RegisterScreen() {
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
   const [awaitingConfirmation, setAwaitingConfirmation] = useState(false);
-  const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (cooldownSeconds <= 0) return;
-    const id = setTimeout(() => {
-      setCooldownSeconds((prev) => Math.max(0, prev - 1));
-    }, 1000);
-    return () => clearTimeout(id);
-  }, [cooldownSeconds]);
 
   const handleRegister = async () => {
     setError(null);
@@ -43,48 +34,10 @@ export function RegisterScreen() {
     try {
       const res = await authApi.register({ name, email });
       setAwaitingConfirmation(true);
-      setCooldownSeconds(60);
       setInfoMessage(res.message);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Patient registration failed."
-      );
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleConfirm = async () => {
-    setError(null);
-    setInfoMessage(null);
-    if (!syncState.isOnline) {
-      setError("Internet connectivity is required to verify your email.");
-      return;
-    }
-    setSubmitting(true);
-    try {
-      await authApi.confirmRegistration({ email, code });
-      setInfoMessage("Email confirmed! You can now sign in with email OTP.");
-      router.replace("/login");
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Email confirmation failed."
-      );
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleResend = async () => {
-    setError(null);
-    setSubmitting(true);
-    try {
-      const res = await authApi.resendRegistrationCode({ email });
-      setCooldownSeconds(res.cooldownSeconds || 60);
-      setInfoMessage(res.message);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to resend verification code."
       );
     } finally {
       setSubmitting(false);
@@ -98,8 +51,8 @@ export function RegisterScreen() {
           <StatusPill label="Patient Registration" tone="info" />
           <Text style={styles.title}>Create Your Account</Text>
           <Text style={styles.subtitle}>
-            Mobile registration creates a Patient account only. Doctor accounts
-            are provisioned by an administrator on the Web Admin Portal.
+            This creates a Patient account. Practicing clinicians can register on
+            the Doctor Signup screen for Administrator review.
           </Text>
         </View>
 
@@ -139,35 +92,26 @@ export function RegisterScreen() {
               testID="register-submit-button"
             />
           ) : (
-            <View style={styles.confirmBlock}>
-              <LabeledInput
-                label="6-Digit Verification Code"
-                value={code}
-                onChangeText={setCode}
-                placeholder="123456"
-                keyboardType="number-pad"
-                testID="register-code-input"
-              />
-              <PrimaryButton
-                title="Confirm Email"
-                onPress={() => void handleConfirm()}
-                loading={submitting}
-                disabled={submitting}
-                testID="confirm-register-button"
-              />
-              <PrimaryButton
-                title={
-                  cooldownSeconds > 0
-                    ? `Resend Code (${cooldownSeconds}s)`
-                    : "Resend Verification Code"
-                }
-                onPress={() => void handleResend()}
-                disabled={submitting || cooldownSeconds > 0}
-                variant="secondary"
-              />
-            </View>
+            <EmailConfirmationSection
+              email={email}
+              onConfirmed={() => {
+                setInfoMessage(
+                  "Email confirmed! You can now sign in with email OTP."
+                );
+                router.replace("/login");
+              }}
+              onInfoMessage={setInfoMessage}
+              onErrorMessage={setError}
+            />
           )}
         </SectionCard>
+
+        <PrimaryButton
+          title="Clinician? Register as a Doctor"
+          onPress={() => router.push("/doctor-register")}
+          variant="secondary"
+          testID="register-go-doctor-button"
+        />
 
         <PrimaryButton
           title="Back to Sign In"
@@ -199,10 +143,6 @@ const styles = StyleSheet.create({
   subtitle: {
     fontSize: 14,
     color: "#475569",
-  },
-  confirmBlock: {
-    marginTop: 8,
-    gap: 8,
   },
   infoBox: {
     backgroundColor: "#EFF6FF",

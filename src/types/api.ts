@@ -4,9 +4,14 @@ export type ApprovalStatus =
   | "PENDING_APPROVAL"
   | "APPROVED"
   | "SUSPENDED"
+  | "REJECTED"
   | "ACTIVE";
 
-export type DoctorApprovalStatus = "PENDING_APPROVAL" | "APPROVED" | "SUSPENDED";
+export type DoctorApprovalStatus =
+  | "PENDING_APPROVAL"
+  | "APPROVED"
+  | "SUSPENDED"
+  | "REJECTED";
 
 export type AppointmentStatus =
   | "PENDING"
@@ -54,8 +59,12 @@ export interface ApiErrorEnvelope {
 }
 
 export interface AccountRestrictionInfo {
-  reason: "ACCOUNT_SUSPENDED" | "DOCTOR_PENDING_APPROVAL" | "ADMIN_WEB_ONLY";
-  approvalStatus?: "SUSPENDED" | "PENDING_APPROVAL";
+  reason:
+    | "ACCOUNT_SUSPENDED"
+    | "DOCTOR_PENDING_APPROVAL"
+    | "DOCTOR_REJECTED"
+    | "ADMIN_WEB_ONLY";
+  approvalStatus?: "SUSPENDED" | "PENDING_APPROVAL" | "REJECTED";
   message: string;
 }
 
@@ -69,6 +78,15 @@ export interface RegisterRequest {
   email: string;
 }
 
+export interface DoctorRegisterRequest {
+  name: string;
+  email: string;
+  specialty: string;
+  qualifications: string;
+  experienceYears: number;
+  consultationFeeInr: number;
+}
+
 export interface RegisterResponse {
   status: "CONFIRMATION_REQUIRED";
   email: string;
@@ -80,11 +98,18 @@ export interface ConfirmRegistrationRequest {
   code: string;
 }
 
-export interface ConfirmRegistrationResponse {
-  confirmed: true;
-  role: "PATIENT";
-  nextStep: "LOGIN_WITH_OTP";
-}
+export type ConfirmRegistrationResponse =
+  | {
+      confirmed: true;
+      role: "PATIENT";
+      nextStep: "LOGIN_WITH_OTP";
+    }
+  | {
+      confirmed: true;
+      role: "DOCTOR";
+      approvalStatus: "PENDING_APPROVAL";
+      nextStep: "ADMIN_APPROVAL_REQUIRED";
+    };
 
 export interface ResendRegistrationRequest {
   email: string;
@@ -164,6 +189,30 @@ export interface DoctorProfileView {
 }
 
 export type DoctorsListResponse = CursorPaginatedResponse<DoctorProfileView>;
+
+export interface UpdateDoctorProfileInput {
+  name: string;
+  specialty: string;
+  qualifications: string;
+  experienceYears: number;
+  consultationFeeInr: number;
+}
+
+export interface DoctorAuthorizedPatientView {
+  patientId: string;
+  patientName: string;
+  appointmentCount: number;
+  latestAppointmentId: string;
+  latestAppointmentDate: string;
+  latestStartTime: string;
+  latestStatus: AppointmentStatus;
+}
+
+export interface DoctorAuthorizedPatientsResponse {
+  items: DoctorAuthorizedPatientView[];
+  nextCursor?: string;
+  hasMore: boolean;
+}
 
 export interface DoctorSlotView {
   slotId: string;

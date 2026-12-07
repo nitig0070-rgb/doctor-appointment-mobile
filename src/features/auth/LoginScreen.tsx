@@ -12,7 +12,12 @@ import {
 import { useAppSession } from "@/context/AppSessionContext";
 import { parseAccountRestriction } from "@/services/auth/authApi";
 
-export function LoginScreen() {
+export function LoginScreen({
+  portal = "default",
+}: {
+  portal?: "default" | "doctor";
+}) {
+  const isDoctorPortal = portal === "doctor";
   const router = useRouter();
   const {
     authApi,
@@ -95,10 +100,21 @@ export function LoginScreen() {
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <View style={styles.header}>
-          <StatusPill label="Patient & Doctor Mobile Portal" tone="info" />
-          <Text style={styles.title}>Doctor Appointment System</Text>
+          <StatusPill
+            label={
+              isDoctorPortal
+                ? "Doctor Portal Sign In"
+                : "Patient & Doctor Mobile Portal"
+            }
+            tone="info"
+          />
+          <Text style={styles.title}>
+            {isDoctorPortal ? "Clinician Sign In" : "Doctor Appointment System"}
+          </Text>
           <Text style={styles.subtitle}>
-            Sign in with your verified email and one-time passcode.
+            {isDoctorPortal
+              ? "Approved Doctors sign in with one-time email OTP. New clinicians must wait for Administrator approval after confirming their email."
+              : "Sign in with your verified email and one-time passcode."}
           </Text>
         </View>
 
@@ -175,15 +191,54 @@ export function LoginScreen() {
           ) : null}
         </SectionCard>
 
-        <SectionCard>
-          <Text style={styles.footerLabel}>New patient?</Text>
-          <PrimaryButton
-            title="Create Patient Account"
-            onPress={() => router.push("/register")}
-            variant="secondary"
-            testID="go-register-button"
-          />
-        </SectionCard>
+        {isDoctorPortal ? (
+          <>
+            <SectionCard>
+              <Text style={styles.footerLabel}>New clinician?</Text>
+              <PrimaryButton
+                title="Create Doctor Account"
+                onPress={() => router.push("/doctor-register")}
+                variant="secondary"
+                testID="go-doctor-register-button"
+              />
+            </SectionCard>
+            <PrimaryButton
+              title="Patient & General Sign In"
+              onPress={() => router.replace("/login")}
+              variant="ghost"
+              testID="go-general-login-button"
+            />
+          </>
+        ) : (
+          <>
+            <SectionCard>
+              <Text style={styles.footerLabel}>New patient?</Text>
+              <PrimaryButton
+                title="Create Patient Account"
+                onPress={() => router.push("/register")}
+                variant="secondary"
+                testID="go-register-button"
+              />
+            </SectionCard>
+            <SectionCard>
+              <Text style={styles.footerLabel}>Practicing clinician?</Text>
+              <View style={styles.clinicianButtons}>
+                <PrimaryButton
+                  title="Doctor Sign In"
+                  onPress={() => router.push("/doctor-login")}
+                  variant="secondary"
+                  testID="go-doctor-login-button"
+                />
+                <PrimaryButton
+                  title="Doctor Signup"
+                  onPress={() => router.push("/doctor-register")}
+                  variant="ghost"
+                  testID="go-doctor-register-button"
+                />
+              </View>
+            </SectionCard>
+          </>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -232,5 +287,9 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: "#475569",
     fontWeight: "600",
+  },
+  clinicianButtons: {
+    marginTop: 4,
+    gap: 8,
   },
 });

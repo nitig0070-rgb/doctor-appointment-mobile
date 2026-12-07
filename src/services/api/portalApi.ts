@@ -12,8 +12,11 @@ import type {
   ConfirmReportUploadResponse,
   CreatePaymentOrderResponse,
   CursorPaginatedResponse,
+  DoctorAuthorizedPatientsResponse,
+  DoctorProfileView,
   DoctorSlotsResponse,
   DoctorsListResponse,
+  UpdateDoctorProfileInput,
   MarkAllNotificationsReadResponse,
   MedicineItem,
   NotificationCategory,
@@ -54,6 +57,34 @@ export function createMobilePortalApi(deps?: { apiClient?: MobileApiClient }) {
         `/doctors/${encodeURIComponent(doctorId)}/slots`,
         { date }
       );
+    },
+
+    getDoctorProfile(): Promise<{ doctor: DoctorProfileView }> {
+      return api.get<{ doctor: DoctorProfileView }>("/doctor/profile");
+    },
+
+    updateDoctorProfile(
+      input: UpdateDoctorProfileInput
+    ): Promise<{ doctor: DoctorProfileView }> {
+      return api.patch<{ doctor: DoctorProfileView }>("/doctor/profile", {
+        name: input.name.trim(),
+        specialty: input.specialty.trim(),
+        qualifications: input.qualifications.trim(),
+        experienceYears: Number(input.experienceYears),
+        consultationFeeInr: Number(input.consultationFeeInr),
+      });
+    },
+
+    listDoctorPatients(query?: {
+      q?: string;
+      limit?: number;
+      cursor?: string;
+    }): Promise<DoctorAuthorizedPatientsResponse> {
+      return api.get<DoctorAuthorizedPatientsResponse>("/doctor/patients", {
+        ...(query?.q?.trim() ? { q: query.q.trim() } : {}),
+        ...(query?.limit !== undefined ? { limit: query.limit } : {}),
+        ...(query?.cursor ? { cursor: query.cursor } : {}),
+      });
     },
 
     // ── Appointments ─────────────────────────────────────────────────────────

@@ -17,7 +17,12 @@ export function computeRequiredAuthRedirect(params: {
   }
 
   if (status === "unauthenticated" || status === "restricted") {
-    if (pathname === "/login" || pathname === "/register") {
+    if (
+      pathname === "/login" ||
+      pathname === "/register" ||
+      pathname === "/doctor-login" ||
+      pathname === "/doctor-register"
+    ) {
       return null;
     }
     return "/login";
@@ -32,6 +37,8 @@ export function computeRequiredAuthRedirect(params: {
     pathname === "/" ||
     pathname === "/login" ||
     pathname === "/register" ||
+    pathname === "/doctor-login" ||
+    pathname === "/doctor-register" ||
     pathname === "/admin-web-only"
   ) {
     return "/(tabs)";

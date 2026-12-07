@@ -46,6 +46,7 @@ export interface SessionListenerEvent {
   authenticated: boolean;
   profile: AuthoritativeUserProfile | null;
   wipePending: boolean;
+  tokensRefreshed?: boolean;
   endReason?: SessionEndReason;
 }
 
@@ -135,11 +136,12 @@ export class SecureSessionManager {
     };
   }
 
-  private emit(endReason?: SessionEndReason): void {
+  private emit(endReason?: SessionEndReason, tokensRefreshed = false): void {
     const snapshot: SessionListenerEvent = {
       authenticated: Boolean(this.tokens && this.authoritativeProfile && !this.wipePending),
       profile: this.authoritativeProfile ? { ...this.authoritativeProfile } : null,
       wipePending: this.wipePending,
+      ...(tokensRefreshed ? { tokensRefreshed: true } : {}),
       ...(endReason ? { endReason } : {}),
     };
     for (const listener of this.listeners) {
@@ -366,7 +368,7 @@ export class SecureSessionManager {
         }
 
         this.tokens = updated;
-        this.emit();
+        this.emit(undefined, true);
         return updated.accessToken;
       } catch (err) {
         if (this.sessionGeneration === expectedGeneration) {

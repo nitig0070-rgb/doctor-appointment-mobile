@@ -4,6 +4,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
@@ -13,6 +14,7 @@ import {
   type MobileOfflineRepositories,
 } from "@/database";
 import {
+  ApiClientError,
   getDefaultMobileApiClient,
   type MobileApiClient,
 } from "@/services/api/apiClient";
@@ -174,6 +176,10 @@ export function AppSessionProvider({
   const [realtimeState, setRealtimeState] = useState<RealtimeStateSnapshot>(() =>
     services.realtimeClient.getState()
   );
+  const lastSyncedTokenRef = useRef<string | null>(null);
+  const inFlightRefreshProfileRef = useRef<Promise<AuthoritativeUserProfile | null> | null>(
+    null
+  );
 
   const refreshUnreadCount = useCallback(async () => {
     const activeProfile = services.sessionManager.getAuthoritativeProfile();
@@ -206,6 +212,7 @@ export function AppSessionProvider({
 
       await services.dbClient.initialize();
       await services.repos.profiles.upsertCurrentProfile();
+      lastSyncedTokenRef.current = services.sessionManager.getAccessToken();
       setProfile(verifiedProfile);
       setRestriction(null);
       setStatus("authenticated");
@@ -217,12 +224,77 @@ export function AppSessionProvider({
     [refreshUnreadCount, services]
   );
 
+  const refreshProfile = useCallback(async () => {
+    if (inFlightRefreshProfileRef.current) {
+      return inFlightRefreshProfileRef.current;
+    }
+
+    const syncPromise = (async () => {
+      try {
+        const live = await services.authApi.getMe();
+        lastSyncedTokenRef.current = services.sessionManager.getAccessToken();
+        if (live.role === "ADMIN") {
+          await services.sessionManager.performFailClosedLogout("admin_web_only");
+          setProfile(null);
+          setRestriction({
+            reason: "ADMIN_WEB_ONLY",
+            message:
+              "Administrator accounts must sign in on the Web Admin Portal.",
+          });
+          setStatus("admin_web_only");
+          return null;
+        }
+        services.sessionManager.setAuthoritativeProfile(live);
+        setProfile(live);
+        setRestriction(null);
+        setStatus("authenticated");
+        await services.repos.profiles.upsertCurrentProfile().catch(() => undefined);
+        return live;
+      } catch (err) {
+        lastSyncedTokenRef.current = null;
+        const parsed = parseAccountRestriction(err);
+        if (parsed?.reason === "ADMIN_WEB_ONLY") {
+          await services.sessionManager.performFailClosedLogout("admin_web_only");
+          setProfile(null);
+          setRestriction(parsed);
+          setStatus("admin_web_only");
+        } else if (parsed) {
+          await services.sessionManager.performFailClosedLogout("unauthorized");
+          setProfile(null);
+          setRestriction(parsed);
+          setStatus("restricted");
+        } else if (
+          err instanceof ApiClientError &&
+          (err.status === 401 || err.status === 403)
+        ) {
+          await services.sessionManager.performFailClosedLogout("unauthorized");
+          setProfile(null);
+          setStatus("unauthenticated");
+        }
+        return null;
+      }
+    })().finally(() => {
+      inFlightRefreshProfileRef.current = null;
+    });
+
+    inFlightRefreshProfileRef.current = syncPromise;
+    return syncPromise;
+  }, [services]);
+
   useEffect(() => {
     const unsubSync = services.syncEngine.subscribe(setSyncState);
     const unsubRt = services.realtimeClient.subscribe(setRealtimeState);
     const unsubSession = services.sessionManager.subscribe((evt) => {
       setWipePending(evt.wipePending);
+      if (evt.tokensRefreshed) {
+        const currentTok = services.sessionManager.getAccessToken();
+        if (currentTok && lastSyncedTokenRef.current !== currentTok) {
+          void refreshProfile();
+        }
+        return;
+      }
       if (!evt.authenticated) {
+        lastSyncedTokenRef.current = null;
         if (evt.endReason === "admin_web_only") {
           setStatus("admin_web_only");
         } else if (evt.endReason) {
@@ -269,7 +341,7 @@ export function AppSessionProvider({
       void services.syncEngine.stop();
       services.realtimeClient.stop();
     };
-  }, [activateAuthenticatedRuntime, overrides?.skipAutoBoot, services]);
+  }, [activateAuthenticatedRuntime, overrides?.skipAutoBoot, refreshProfile, services]);
 
   const completeOtpLogin = useCallback(
     async (input: { challengeId: string; email: string; otp: string }) => {
@@ -291,24 +363,6 @@ export function AppSessionProvider({
     },
     [activateAuthenticatedRuntime, services]
   );
-
-  const refreshProfile = useCallback(async () => {
-    try {
-      const live = await services.authApi.getMe();
-      setProfile(live);
-      return live;
-    } catch (err) {
-      const parsed = parseAccountRestriction(err);
-      if (parsed?.reason === "ADMIN_WEB_ONLY") {
-        setRestriction(parsed);
-        setStatus("admin_web_only");
-      } else if (parsed) {
-        setRestriction(parsed);
-        setStatus("restricted");
-      }
-      return null;
-    }
-  }, [services]);
 
   const triggerManualSync = useCallback(async () => {
     await services.syncEngine.flushNow();

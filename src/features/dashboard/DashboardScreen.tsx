@@ -20,7 +20,10 @@ import {
 } from "@/components/ui/MobilePrimitives";
 import { useAppSession } from "@/context/AppSessionContext";
 import type { CachedAppointmentRecord } from "@/database";
-import type { DoctorProfileView } from "@/types/api";
+import type {
+  DoctorAuthorizedPatientView,
+  DoctorProfileView,
+} from "@/types/api";
 
 const SPECIALTIES = [
   "All",
@@ -29,6 +32,59 @@ const SPECIALTIES = [
   "General Medicine",
   "Pediatrics",
 ] as const;
+
+function deriveAuthorizedPatientsFromCache(
+  appts: CachedAppointmentRecord[],
+  query: string,
+  doctorId?: string
+): DoctorAuthorizedPatientView[] {
+  const map = new Map<string, DoctorAuthorizedPatientView>();
+  for (const appt of appts) {
+    if (doctorId && appt.doctorId !== doctorId) {
+      continue;
+    }
+    const existing = map.get(appt.patientId);
+    const sortKey = `${appt.date}#${appt.startTime}`;
+    const existingKey = existing
+      ? `${existing.latestAppointmentDate}#${existing.latestStartTime}`
+      : "";
+    if (!existing) {
+      map.set(appt.patientId, {
+        patientId: appt.patientId,
+        patientName: appt.patientName,
+        appointmentCount: 1,
+        latestAppointmentId: appt.appointmentId,
+        latestAppointmentDate: appt.date,
+        latestStartTime: appt.startTime,
+        latestStatus: appt.status === "PENDING_LOCAL" ? "PENDING" : appt.status,
+      });
+    } else {
+      existing.appointmentCount += 1;
+      if (sortKey >= existingKey) {
+        existing.patientName = appt.patientName;
+        existing.latestAppointmentId = appt.appointmentId;
+        existing.latestAppointmentDate = appt.date;
+        existing.latestStartTime = appt.startTime;
+        existing.latestStatus =
+          appt.status === "PENDING_LOCAL" ? "PENDING" : appt.status;
+      }
+    }
+  }
+  let list = Array.from(map.values()).sort((a, b) =>
+    `${b.latestAppointmentDate}#${b.latestStartTime}`.localeCompare(
+      `${a.latestAppointmentDate}#${a.latestStartTime}`
+    )
+  );
+  const q = query.trim().toLowerCase();
+  if (q) {
+    list = list.filter(
+      (p) =>
+        p.patientName.toLowerCase().includes(q) ||
+        p.patientId.toLowerCase().includes(q)
+    );
+  }
+  return list;
+}
 
 export function DashboardScreen() {
   const router = useRouter();
@@ -44,7 +100,14 @@ export function DashboardScreen() {
   const [nextCursor, setNextCursor] = useState<string | undefined>(undefined);
 
   // Doctor dashboard state
+  const [doctorTab, setDoctorTab] = useState<"appointments" | "patients">(
+    "appointments"
+  );
   const [doctorAppts, setDoctorAppts] = useState<CachedAppointmentRecord[]>([]);
+  const [doctorPatients, setDoctorPatients] = useState<
+    DoctorAuthorizedPatientView[]
+  >([]);
+  const [patientSearch, setPatientSearch] = useState("");
 
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -103,6 +166,8 @@ export function DashboardScreen() {
     [portalApi, repos.doctors, search, specialty, syncState.isOnline]
   );
 
+  const doctorId = profile?.doctorId;
+
   const loadDoctorDashboard = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -112,15 +177,34 @@ export function DashboardScreen() {
         await repos.appointments.upsertAppointments(res.items);
       }
       const cached = await repos.appointments.listCachedAppointments({
-        limit: 25,
+        limit: 50,
       });
       setDoctorAppts(cached);
+
+      if (
+        doctorTab === "patients" &&
+        syncState.isOnline &&
+        typeof portalApi.listDoctorPatients === "function"
+      ) {
+        const patRes = await portalApi.listDoctorPatients({
+          q: patientSearch.trim() || undefined,
+          limit: 25,
+        });
+        setDoctorPatients(patRes.items);
+      } else {
+        setDoctorPatients(
+          deriveAuthorizedPatientsFromCache(cached, patientSearch, doctorId)
+        );
+      }
     } catch (err) {
       try {
         const cached = await repos.appointments.listCachedAppointments({
-          limit: 25,
+          limit: 50,
         });
         setDoctorAppts(cached);
+        setDoctorPatients(
+          deriveAuthorizedPatientsFromCache(cached, patientSearch, doctorId)
+        );
       } catch {
         // Ignore fallback errors
       }
@@ -132,7 +216,14 @@ export function DashboardScreen() {
     } finally {
       setLoading(false);
     }
-  }, [portalApi, repos.appointments, syncState.isOnline]);
+  }, [
+    doctorId,
+    doctorTab,
+    patientSearch,
+    portalApi,
+    repos.appointments,
+    syncState.isOnline,
+  ]);
 
   useEffect(() => {
     if (!profile || profile.role === "ADMIN") return;
@@ -192,61 +283,167 @@ export function DashboardScreen() {
         ) : null}
 
         {isDoctor ? (
-          <FlatList
-            data={doctorAppts}
-            keyExtractor={(item) => item.appointmentId}
-            ListHeaderComponent={
-              <SectionCard>
-                <Text style={styles.sectionTitle}>Assigned Appointments</Text>
-                <Text style={styles.metaText}>
-                  Pending approval:{" "}
-                  {doctorAppts.filter((a) => a.status === "PENDING").length} |
-                  Confirmed:{" "}
-                  {doctorAppts.filter((a) => a.status === "CONFIRMED").length}
-                </Text>
-              </SectionCard>
-            }
-            ListEmptyComponent={
-              loading ? (
-                <ActivityIndicator size="large" color="#0F4C81" />
-              ) : (
-                <EmptyState
-                  title="No assigned appointments"
-                  subtitle="Patient bookings assigned to you will appear here."
-                />
-              )
-            }
-            renderItem={({ item }) => (
-              <SectionCard>
-                <View style={styles.cardHeader}>
-                  <Text style={styles.cardTitle}>{item.patientName}</Text>
-                  <StatusPill
-                    label={item.status}
-                    tone={
-                      item.status === "CONFIRMED"
-                        ? "success"
-                        : item.status === "PENDING"
-                          ? "warning"
-                          : "neutral"
+          doctorTab === "patients" ? (
+            <FlatList
+              data={doctorPatients}
+              keyExtractor={(item) => item.patientId}
+              ListHeaderComponent={
+                <SectionCard>
+                  <View style={styles.chipsRow}>
+                    <Pressable
+                      testID="doctor-view-appointments-tab"
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: false }}
+                      onPress={() => setDoctorTab("appointments")}
+                      style={styles.chip}
+                    >
+                      <Text style={styles.chipText}>Assigned Appointments</Text>
+                    </Pressable>
+                    <Pressable
+                      testID="doctor-view-patients-tab"
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: true }}
+                      onPress={() => setDoctorTab("patients")}
+                      style={[styles.chip, styles.chipActive]}
+                    >
+                      <Text style={[styles.chipText, styles.chipTextActive]}>
+                        Authorized Patients
+                      </Text>
+                    </Pressable>
+                  </View>
+                  <Text style={styles.sectionTitle}>Authorized Patients</Text>
+                  <Text style={styles.metaText}>
+                    Patients with appointments assigned to your clinic profile:{" "}
+                    {doctorPatients.length}
+                  </Text>
+                  <LabeledInput
+                    label="Search Patients"
+                    value={patientSearch}
+                    onChangeText={setPatientSearch}
+                    placeholder="Patient name or ID..."
+                    testID="doctor-patients-search-input"
+                  />
+                </SectionCard>
+              }
+              ListEmptyComponent={
+                loading ? (
+                  <ActivityIndicator size="large" color="#0F4C81" />
+                ) : (
+                  <EmptyState
+                    title="No authorized patients"
+                    subtitle="Patients appear here once they have consultations booked with you."
+                  />
+                )
+              }
+              renderItem={({ item }) => (
+                <SectionCard>
+                  <View style={styles.cardHeader}>
+                    <Text style={styles.cardTitle}>{item.patientName}</Text>
+                    <StatusPill
+                      label={item.latestStatus}
+                      tone={
+                        item.latestStatus === "CONFIRMED"
+                          ? "success"
+                          : item.latestStatus === "PENDING"
+                            ? "warning"
+                            : "neutral"
+                      }
+                    />
+                  </View>
+                  <Text style={styles.metaText}>
+                    Consultations: {item.appointmentCount} • Latest:{" "}
+                    {item.latestAppointmentDate} at {item.latestStartTime}
+                  </Text>
+                  <PrimaryButton
+                    title="Open Case & Reports"
+                    variant="secondary"
+                    onPress={() =>
+                      router.push(`/appointment/${item.latestAppointmentId}`)
+                    }
+                    testID={`open-patient-case-${item.patientId}`}
+                  />
+                </SectionCard>
+              )}
+            />
+          ) : (
+            <FlatList
+              data={doctorAppts}
+              keyExtractor={(item) => item.appointmentId}
+              ListHeaderComponent={
+                <SectionCard>
+                  <View style={styles.chipsRow}>
+                    <Pressable
+                      testID="doctor-view-appointments-tab"
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: true }}
+                      onPress={() => setDoctorTab("appointments")}
+                      style={[styles.chip, styles.chipActive]}
+                    >
+                      <Text style={[styles.chipText, styles.chipTextActive]}>
+                        Assigned Appointments
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      testID="doctor-view-patients-tab"
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: false }}
+                      onPress={() => setDoctorTab("patients")}
+                      style={styles.chip}
+                    >
+                      <Text style={styles.chipText}>Authorized Patients</Text>
+                    </Pressable>
+                  </View>
+                  <Text style={styles.sectionTitle}>Assigned Appointments</Text>
+                  <Text style={styles.metaText}>
+                    Pending approval:{" "}
+                    {doctorAppts.filter((a) => a.status === "PENDING").length} |
+                    Confirmed:{" "}
+                    {doctorAppts.filter((a) => a.status === "CONFIRMED").length}
+                  </Text>
+                </SectionCard>
+              }
+              ListEmptyComponent={
+                loading ? (
+                  <ActivityIndicator size="large" color="#0F4C81" />
+                ) : (
+                  <EmptyState
+                    title="No assigned appointments"
+                    subtitle="Patient bookings assigned to you will appear here."
+                  />
+                )
+              }
+              renderItem={({ item }) => (
+                <SectionCard>
+                  <View style={styles.cardHeader}>
+                    <Text style={styles.cardTitle}>{item.patientName}</Text>
+                    <StatusPill
+                      label={item.status}
+                      tone={
+                        item.status === "CONFIRMED"
+                          ? "success"
+                          : item.status === "PENDING"
+                            ? "warning"
+                            : "neutral"
+                      }
+                    />
+                  </View>
+                  <Text style={styles.metaText}>
+                    {item.date} at {item.startTime} - {item.endTime}
+                  </Text>
+                  {item.reason ? (
+                    <Text style={styles.reasonText}>{item.reason}</Text>
+                  ) : null}
+                  <PrimaryButton
+                    title="Open Appointment"
+                    variant="secondary"
+                    onPress={() =>
+                      router.push(`/appointment/${item.appointmentId}`)
                     }
                   />
-                </View>
-                <Text style={styles.metaText}>
-                  {item.date} at {item.startTime} - {item.endTime}
-                </Text>
-                {item.reason ? (
-                  <Text style={styles.reasonText}>{item.reason}</Text>
-                ) : null}
-                <PrimaryButton
-                  title="Open Appointment"
-                  variant="secondary"
-                  onPress={() =>
-                    router.push(`/appointment/${item.appointmentId}`)
-                  }
-                />
-              </SectionCard>
-            )}
-          />
+                </SectionCard>
+              )}
+            />
+          )
         ) : (
           <FlatList
             data={doctors}

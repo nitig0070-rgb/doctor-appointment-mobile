@@ -38,6 +38,8 @@ function RootGateNavigator() {
       <Stack.Screen name="index" />
       <Stack.Screen name="login" />
       <Stack.Screen name="register" />
+      <Stack.Screen name="doctor-login" />
+      <Stack.Screen name="doctor-register" />
       <Stack.Screen name="admin-web-only" />
       <Stack.Screen name="(tabs)" />
       <Stack.Screen
