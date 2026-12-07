@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 import * as SQLite from "expo-sqlite";
@@ -66,6 +67,19 @@ export interface LogoutCleanupResult {
 }
 
 function getDefaultSecureStoreAdapter(): SecureStoreAdapter {
+  // Web has no native Keychain/Keystore; keep an in-memory-only map (never localStorage).
+  if (Platform.OS === "web") {
+    const webMemoryStore = new Map<string, string>();
+    return {
+      getItemAsync: async (key) => webMemoryStore.get(key) ?? null,
+      setItemAsync: async (key, value) => {
+        webMemoryStore.set(key, value);
+      },
+      deleteItemAsync: async (key) => {
+        webMemoryStore.delete(key);
+      },
+    };
+  }
   return {
     getItemAsync: (key) => SecureStore.getItemAsync(key),
     setItemAsync: (key, value) => SecureStore.setItemAsync(key, value),

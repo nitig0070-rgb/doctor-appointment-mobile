@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import { loadMobileEnv, resolveApiUrl } from "@/constants/env";
 import {
   getDefaultMobileSessionManager,
@@ -202,11 +203,36 @@ export function createMobileApiClient(options?: {
     options?.fetchImpl ??
     ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init));
 
+  const allowDevWebProxy = !options?.fetchImpl && options?.apiBaseUrl === undefined;
+
   const getBaseUrl = (): string => {
-    if (options?.apiBaseUrl !== undefined) {
-      return loadMobileEnv({ apiBaseUrl: options.apiBaseUrl }).apiBaseUrl;
+    const rawBaseUrl =
+      options?.apiBaseUrl !== undefined
+        ? loadMobileEnv({ apiBaseUrl: options.apiBaseUrl }).apiBaseUrl
+        : loadMobileEnv().apiBaseUrl;
+    if (
+      allowDevWebProxy &&
+      Platform.OS === "web" &&
+      typeof __DEV__ !== "undefined" &&
+      __DEV__ &&
+      typeof window !== "undefined" &&
+      typeof window.location?.origin === "string"
+    ) {
+      try {
+        const apiOrigin = new URL(rawBaseUrl).origin;
+        const host = window.location.hostname.toLowerCase();
+        const isDevMetroOrigin =
+          host === "localhost" ||
+          host === "127.0.0.1" ||
+          host.endsWith(".on.expo.app");
+        if (isDevMetroOrigin && apiOrigin !== window.location.origin) {
+          return `${window.location.origin}/__dev_api`;
+        }
+      } catch {
+        // Fall through to validated base URL
+      }
     }
-    return loadMobileEnv().apiBaseUrl;
+    return rawBaseUrl;
   };
 
   session.setRefreshHandler(async (refreshToken: string) => {

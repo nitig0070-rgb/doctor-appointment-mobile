@@ -8,7 +8,7 @@ import {
 } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect } from "react";
-import { useColorScheme } from "react-native";
+import { useColorScheme } from "@/hooks/use-color-scheme";
 import { AppSessionProvider, useAppSession } from "@/context/AppSessionContext";
 import { computeRequiredAuthRedirect } from "@/features/auth/routeGuard";
 

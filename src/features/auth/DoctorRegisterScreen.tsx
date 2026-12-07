@@ -145,13 +145,31 @@ export function DoctorRegisterScreen() {
             />
 
             {step === "register" ? (
-              <PrimaryButton
-                title="Register & Send Verification Code"
-                onPress={() => void handleRegisterDoctor()}
-                loading={submitting}
-                disabled={submitting}
-                testID="doc-register-submit-button"
-              />
+              <>
+                <PrimaryButton
+                  title="Register & Send Verification Code"
+                  onPress={() => void handleRegisterDoctor()}
+                  loading={submitting}
+                  disabled={submitting}
+                  testID="doc-register-submit-button"
+                />
+                <PrimaryButton
+                  title="Already registered? Enter confirmation code"
+                  onPress={() => {
+                    if (!email.trim()) {
+                      setError("Enter your registered email address above first.");
+                      return;
+                    }
+                    setError(null);
+                    setStep("confirm");
+                    setInfoMessage(
+                      "Enter the 6-digit verification code from your Inbox or Spam/Junk folder, or tap Resend Code."
+                    );
+                  }}
+                  variant="ghost"
+                  testID="doc-register-existing-confirm-button"
+                />
+              </>
             ) : (
               <EmailConfirmationSection
                 email={email}
