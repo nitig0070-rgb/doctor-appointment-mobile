@@ -1,9 +1,9 @@
 # Increment 9B — Expo Mobile Integration Plan (`doctor-appointment-mobile`)
 
-**Status:** Stage M1 Committed (`694c586`) & Stage M2 Implemented Locally — Pending Review (Do NOT Commit or Start M3)
-**Repository:** `doctor-appointment-mobile` (`Expo ~58.1.1` + `React Native 0.88.1` + `React 19.3.0` + `Expo Router ~58.0.34` + `TypeScript ~6.0.3`)  
-**Execution Order:** Begins **after** `doctor-appointment-web` Stages `W0 -> W4` are verified complete. Proceed sequentially: **M1 -> M2 -> M3 -> M4**.  
-**Constraint:** Do NOT install unapproved packages, stage files, commit, push, or deploy until approved.
+**Status:** Stages M1 (`694c586`) & M2 (`fc04e1e`) Committed; Stages M3–M5 Implemented & Verified Locally (Pending Final Review/Commit)
+**Repository:** `doctor-appointment-mobile` (`Expo ~58.1.1` + `React Native 0.88.1` + `React 19.3.0` + `Expo Router ~58.0.34` + `TypeScript ~6.0.3`)
+**Execution Order:** Completed sequentially: **M1 -> M2 -> M3 -> M4 -> M5**.
+**Constraint:** Keep `doctor-appointment-web` unmodified; do NOT install unapproved packages, stage files, commit, push, or deploy until approved.
 
 ---
 
@@ -133,27 +133,27 @@ When signing out (user action or unrecoverable `401` token revocation):
 - `src/database/profileRepository.ts`, `doctorsRepository.ts`, `appointmentsRepository.ts`, `prescriptionsRepository.ts`, `notificationsRepository.ts`, `syncMetadataRepository.ts`, `index.ts` — Parameterized, transaction-safe, role-isolated repositories (offline mutation queue deferred to Stage M3).
 - `tests/unit/m2EncryptedDatabase.test.ts` — Deterministic unit suite (using `node:sqlite` + mocked SQLCipher PRAGMA hooks; native SQLCipher disk encryption requires Android/iOS native verification).
 
-### Stage M3 — Sync Engine, OTP Auth & Offline Appointments / Role UI
-- `src/services/sync/syncEngine.ts` — single-flight mutex, `NetInfo` + `AppState` listeners, bounded retries (`5s -> 15s -> 45s`), `409` slot-conflict preservation, sync progress observable state.
-- `src/features/auth/*`, `src/app/(auth)/login.tsx`, `src/app/(auth)/register.tsx` — OTP sign-in/register + 60s cooldown + `ADMIN` web redirect banner.
-- `src/app/_layout.tsx`, `src/app/(tabs)/_layout.tsx`, `src/components/app-tabs.tsx` — protected role tabs (`Home`, `Appointments`, `Inbox`, `Profile`).
-- `src/app/(tabs)/index.tsx`, `src/app/(tabs)/appointments.tsx`, `src/app/(tabs)/profile.tsx` — offline cached doctors/appointments/prescriptions, offline booking request composer (`Pending Sync` badge), failed draft Retry / Choose New Slot / Discard controls, manual `"Sync Now"`, and fail-closed Sign Out button.
+### Stage M3 — Offline Outbox Queue & Sync Engine *(Implemented Locally — See `.agents/history/phase3_mobile_m3.md`)*
+- `src/database/migrations.ts` (`CURRENT_SCHEMA_VERSION = 2`), `src/database/syncQueueRepository.ts`, `src/database/appointmentsRepository.ts`, `src/database/client.ts`, `src/database/index.ts`.
+- `src/types/api.ts`, `src/services/api/portalApi.ts` — aligned to all `doctor-appointment-web/backend` handlers (`doctors`, `appointments`, `reports`, `prescriptions`, `payments`, `notifications`, `realtime/ws-ticket`).
+- `src/services/sync/syncEngine.ts` — single-flight mutex, `NetInfo` + `AppState` listeners, per-item `/me` check, `5s -> 15s -> 45s` bounded retries (max 3 attempts), `409` slot-conflict preservation, multi-page notification delta sync.
+- `tests/unit/m3OfflineSyncEngine.test.ts`.
 
-### Stage M4 — Authenticated WebSocket, Complete Delta Sync, Notification Inbox & Tests
-- `src/services/realtime/wsClient.ts` — single-use ticket exchange (`POST /realtime/ws-ticket`), `AppState` background close / foreground reconnect, jittered backoff, heartbeat `ping`/`pong`, `25s` foreground polling fallback, full multi-page delta sync loop.
-- `src/features/notifications/*` & `src/app/(tabs)/notifications.tsx` — Inbox UI, unread badge, offline read/unread toggle (`pending_sync` pill), `"Mark all read"` (online guard / explicit feedback), connection pill.
-- `tests/unit/encryptedDbAndLogout.test.ts` — fail-closed `PRAGMA cipher_version` check when unencrypted, sequential SQLite + `SecureStore` wipe + DB delete, fail-closed lock on wipe error.
-- `tests/unit/notificationSyncAndRepo.test.ts` — **multi-page `since` delta sync loop (`hasMore: true`)**, duplicate suppression (`WS` + REST), toggle coalescing with fresh `operation_id`, guarded merge preserving `pending_sync`.
-- `tests/unit/offlineAppointmentsSyncEngine.test.ts` — cold-start `'syncing' -> 'pending'`, `"PENDING_LOCAL"` draft never marked `"CONFIRMED"`, bounded `5s -> 15s -> 45s` retries, `409` slot conflict preservation + Retry/Discard flows, `Idempotency-Key` replay handling.
-- `tests/unit/authAndWsClient.test.ts` — `AppState` WS teardown/reconnect, `401` single-flight refresh, `ADMIN` redirect banner.
-- `.agents/history/phase2_mobile_notifications.md`.
+### Stage M4 — Authenticated WebSocket, Expo Router UI & Media/Payment Guards *(Implemented Locally — See `.agents/history/phase3_mobile_m4.md`)*
+- `src/services/realtime/wsClient.ts` — `POST /realtime/ws-ticket` ticket exchange (`?ticket=` only), `AppState` background close / foreground reconnect, bounded backoff, heartbeat `ping`/`pong`, `25s` polling fallback, event dedupe.
+- `src/services/api/mediaAndPayments.ts` — online-only 3-step private S3 report upload (PDF/JPG/PNG, max 5 MB), pre-signed download opener, and Razorpay Test Mode order/verify/fail helpers.
+- `src/context/AppSessionContext.tsx`, `src/components/ui/MobilePrimitives.tsx`, `src/features/auth/*`, `src/features/doctors/*`, `src/features/appointments/*`, `src/features/prescriptions/*`, `src/features/notifications/*`, and `src/app/**` Expo Router screens/tabs (`Home`, `Appointments`, `Prescriptions`, `Inbox`, `Profile`, `/login`, `/register`, `/admin-web-only`, `/doctor/[doctorId]`, `/appointment/[appointmentId]`).
+- `tests/unit/m4UiWorkflowsAndRealtime.test.tsx`.
+
+### Stage M5 — End-to-End Integration, Security Audit & Android APK Config *(Implemented Locally — See `.agents/history/phase3_mobile_m5.md`)*
+- `eas.json` (`preview` APK build profile + `development` + `production`).
+- `tests/unit/m5E2eAndSecurity.test.tsx` — integrated E2E scenarios across M1–M4 modules + HTTPS/WSS guard + fail-closed `WIPE_PENDING` recovery + `ADMIN` lockout.
+- Native `.apk` binary compilation requires Android SDK (`ANDROID_HOME`) + JDK 17/21 or EAS CLI login (not present in local host environment; documented in `.agents/history/phase3_mobile_m5.md`).
 
 ---
 
-## 7. Proposed Commit Breakdown (`doctor-appointment-mobile` — After Web W4 & Package Approval)
+## 7. Commit Breakdown (`doctor-appointment-mobile`)
 
-1. `chore(mobile): configure Expo 58 encrypted SQLite, SecureStore, NetInfo, and test dependencies` *(Stage M1 config/packages)*
-2. `feat(mobile): add SecureStore OTP session, fail-closed SQLCipher DB client, and repositories` *(Stages M1–M2)*
-3. `feat(mobile): add persistent sync_queue engine, offline booking, conflict UI, and fail-closed logout` *(Stage M3)*
-4. `feat(mobile): add WebSocket ticket client, full delta sync, and Notification Inbox UI` *(Stage M4)*
-5. `test(mobile): add SQLCipher, sync conflict/retry, multi-page delta sync, and logout cleanup tests` *(Stage M4)*
+1. **Committed (`694c586`):** `feat(mobile): implement secure authentication and API foundation` *(Stage M1 + SDK 58 config/packages)*
+2. **Committed (`fc04e1e`):** `feat(mobile): harden SQLCipher database and offline cache` *(Stage M2)*
+3. **Pending Review:** Stages M3–M5 (`sync_queue`, `OfflineSyncEngine`, `MobileRealtimeClient`, Expo Router screens, `eas.json`, E2E tests & docs).

@@ -1,0 +1,18 @@
+# Phase 3 Mobile — Stage M3 History (`doctor-appointment-mobile`)
+
+**Status:** Implemented and verified locally (M3 Gate passed; proceeding to Stage M4)
+
+## 1. Scope & Files Added / Updated
+- `src/database/migrations.ts`: Bumped `CURRENT_SCHEMA_VERSION = 2` (`m3_offline_sync_queue_and_draft_errors`) adding `sync_queue` (`queue_id`, `owner_user_id`, `entity_type`, `entity_id`, `mutation_type`, `payload_json`, `idempotency_key`, `created_at`, `retry_count`, `next_retry_at`, `status`, `last_error_code`, `last_error_message`, `updated_at`) and `local_error_code` / `local_error_message` columns on `appointments_cache`.
+- `src/database/syncQueueRepository.ts`: Durable offline outbox with strict allowlist (`CREATE_APPOINTMENT` for `PATIENT` only, `MARK_NOTIFICATION_READ`, `MARK_NOTIFICATION_UNREAD`, `MARK_ALL_NOTIFICATIONS_READ`), secret-key payload sanitization, atomic `PENDING_LOCAL` appointment draft creation, notification toggle coalescing with fresh `Idempotency-Key`, boot `'syncing' -> 'pending'` recovery, `resolveConflictedAppointmentSlot()`, `retryFailedQueueItem()`, and `discardFailedAppointmentDraft()`.
+- `src/database/appointmentsRepository.ts`: Updated row mapping for `localErrorCode` / `localErrorMessage` and server merge guard (`WHERE appointments_cache.status <> 'PENDING_LOCAL'`).
+- `src/database/client.ts` & `src/database/index.ts`: Added `sync_queue` wipe in `wipeAndDeleteDatabase()` and exported `syncQueue` in `createMobileOfflineRepositories()`.
+- `src/types/api.ts` & `src/services/api/portalApi.ts`: Added full backend-aligned DTOs and typed API methods covering doctors, slots, appointments, reports, prescriptions (`{ prescription: PrescriptionView; replayed: boolean }`), payments, notifications (`MarkAllNotificationsReadResponse = { updatedCount, unreadCount, hasMore }`), and WebSocket ticket issuance.
+- `src/services/sync/syncEngine.ts`: `OfflineSyncEngine` using `@react-native-community/netinfo` and `AppState`, single-flight worker lock, live `/me` revalidation before each item (and between `MARK_ALL_NOTIFICATIONS_READ` batches), cross-user abort on `/me` mismatch, `401` pause without deleting pending drafts, `409` conflict preservation, bounded exponential backoff (`5s -> 15s -> 45s` + jitter, capped at `120s`, max 3 attempts), bounded `MAX_MARK_ALL_READ_BATCHES = 10` batching for `POST /notifications/read-all` with zero-progress infinite-loop protection (never marking local rows `'synced'` while `hasMore` remains true), and post-sync multi-page delta cache refresh.
+- `tests/unit/m3OfflineSyncEngine.test.ts` & `tests/unit/m2EncryptedDatabase.test.ts`: Added Stage M3 regression suite (including multi-batch `hasMore`, partial batch failure/retry, zero-progress/batch-cap infinite-loop protection, and mid-batch account-switch abort for `MARK_ALL_NOTIFICATIONS_READ`) and updated M2 migration version expectations to `CURRENT_SCHEMA_VERSION`.
+
+## 2. Interview / Viva Questions & Answers
+1. **Why is `PENDING_LOCAL` kept distinct from `CONFIRMED` on offline bookings?**  
+   Slot availability on the server is shared across patients. Claiming `"CONFIRMED"` offline would mislead the patient; labeling offline drafts `PENDING_LOCAL` (`sync_status: pending_sync`) guarantees users know confirmation requires live server consensus.
+2. **What happens if the server returns `409 CONFLICT` when syncing an offline appointment draft?**  
+   The draft is never silently deleted or marked confirmed. Both `sync_queue` and `appointments_cache` transition to `failed` with `localErrorCode = 'CONFLICT'`, allowing the user to pick another slot (`resolveConflictedAppointmentSlot` with a fresh `Idempotency-Key`) or discard the draft.
