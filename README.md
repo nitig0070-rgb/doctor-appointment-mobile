@@ -2,7 +2,13 @@
 
 React Native / Expo mobile client for the **Doctor Appointment + Report System**, built with Expo SDK 58 and TypeScript to integrate with the shared Cognito, API Gateway, Lambda, DynamoDB, Private S3, WebSocket, and Razorpay Test Mode backend in `doctor-appointment-web`.
 
-> **Current Verification Scope:** TypeScript, ESLint, `expo-doctor`, and 8 mocked Jest test suites (`95/95` tests passed) are verified locally. **AWS deployment, production URL configuration, Android APK build generation, and physical device/emulator runtime testing remain pending** (see [Pending Setup & Verification](#pending-setup--verification)).
+> **Current Verification Scope:** TypeScript, ESLint, `expo-doctor`, and 8 mocked Jest test suites (`95/95` tests passed) were previously verified locally. An EAS release APK build is now available below and is signed; the live API Gateway endpoint is reachable. **Install/launch on an Android device or emulator is still unverified** because this host has no connected device and its configured emulator is missing its Android system image (see [Pending Setup & Verification](#pending-setup--verification)).
+
+## Android APK
+
+- [Open the EAS Android APK build](https://expo.dev/accounts/doctor-appointment-system-niti/projects/doctor-appointment-system/builds/1b7705e3-3266-4e66-9255-e87e1514cd89) (build profile: `preview`, package: `com.cybernetics.doctorappointment`, version `1.0.0`). The build page may require an Expo account to access the APK.
+- The APK is configured with the live AWS API Gateway base URL for `ap-south-1`.
+- Installation and app launch have not yet been verified on a device.
 
 ---
 
@@ -155,6 +161,6 @@ npx expo-doctor               # Expo dependency & config diagnostics
 ## Pending Setup & Verification
 
 The following items remain **pending** outside local code & mocked Jest tests:
-1. **AWS Deployment & Live Backend URLs:** Production/staging API Gateway REST URL, WebSocket URL, Cognito configuration, DynamoDB tables, S3 CORS/bucket policies, and backend Razorpay secrets are outside this mobile repository and pending deployed endpoints before populating `.env.local` for live integration tests.
-2. **Production Configuration:** Live-mode domain verification, production EAS secrets/signing credentials, and production release validation remain pending.
-3. **Android APK Build & On-Device Runtime Verification:** This Windows host currently lacks `ANDROID_HOME`/`ANDROID_SDK_ROOT`, `adb`, `gradle`, and `eas` CLI, so generating a preview `.apk` (`eas build --platform android --profile preview` or `npx expo prebuild --platform android` + `./gradlew assembleRelease`) and verifying real hardware behavior (SQLCipher encryption on disk, system document picker across Downloads/Drive, real S3 streaming upload/abort, `CheckoutActivity` Razorpay UI, and offline sync across app cold-restarts) remain pending.
+1. **On-Device Runtime Verification:** Install and launch the APK on a physical Android device or a working emulator. Verify native SQLCipher, document picker, S3 upload, Razorpay checkout, and offline sync behavior on-device.
+2. **Public APK Distribution:** The EAS build page is an internal distribution link and may require an Expo account; a public Google Drive download link has not been created.
+3. **Production Store Release:** The existing `production` EAS profile builds an Android App Bundle (`.aab`); Play Store release/sign-off remains separate from the preview APK linked above.
