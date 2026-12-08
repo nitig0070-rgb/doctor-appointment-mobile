@@ -172,6 +172,25 @@ export function LoginScreen({
 
           {challengeId ? (
             <View style={styles.otpSection}>
+              <View style={styles.helpBanner}>
+                <Text style={styles.helpTitle}>Didn&apos;t receive the OTP?</Text>
+                <Text style={styles.helpText}>
+                  Check your Spam or Junk folder. Login OTPs are only sent for
+                  confirmed emails{isDoctorPortal ? " after Admin approval" : ""}.
+                </Text>
+                <PrimaryButton
+                  title={
+                    isDoctorPortal
+                      ? "Confirm Doctor Registration"
+                      : "Confirm Existing Registration"
+                  }
+                  onPress={() =>
+                    router.push(isDoctorPortal ? "/doctor-register" : "/register")
+                  }
+                  variant="ghost"
+                  testID="otp-help-confirm-button"
+                />
+              </View>
               <LabeledInput
                 label="6-Digit Email OTP"
                 value={otp}
@@ -269,6 +288,23 @@ const styles = StyleSheet.create({
   otpSection: {
     marginTop: 12,
     gap: 6,
+  },
+  helpBanner: {
+    backgroundColor: "#FFFBEB",
+    borderColor: "#FDE68A",
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 10,
+    gap: 4,
+  },
+  helpTitle: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#92400E",
+  },
+  helpText: {
+    fontSize: 12,
+    color: "#78350F",
   },
   infoBox: {
     backgroundColor: "#EFF6FF",

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { LabeledInput, PrimaryButton } from "@/components/ui/MobilePrimitives";
 import { useAppSession } from "@/context/AppSessionContext";
 import type { ConfirmRegistrationResponse } from "@/types/api";
@@ -65,6 +65,11 @@ export function EmailConfirmationSection({
       setCooldownSeconds(res.cooldownSeconds || 60);
       onInfoMessage(res.message);
     } catch (err) {
+      const apiErr = err as { status?: number; details?: { retryAfterSeconds?: unknown } };
+      if (apiErr?.status === 429) {
+        const wait = Number(apiErr.details?.retryAfterSeconds ?? 60);
+        setCooldownSeconds(Number.isFinite(wait) && wait > 0 ? wait : 60);
+      }
       onErrorMessage(
         err instanceof Error
           ? err.message
@@ -77,6 +82,9 @@ export function EmailConfirmationSection({
 
   return (
     <View style={styles.confirmBlock}>
+      <Text style={styles.hintText}>
+        Check your Inbox and Spam/Junk folder for the 6-digit verification email.
+      </Text>
       <LabeledInput
         label="6-Digit Verification Code"
         value={code}
@@ -110,5 +118,9 @@ const styles = StyleSheet.create({
   confirmBlock: {
     marginTop: 8,
     gap: 8,
+  },
+  hintText: {
+    fontSize: 13,
+    color: "#475569",
   },
 });

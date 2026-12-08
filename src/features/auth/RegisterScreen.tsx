@@ -19,6 +19,7 @@ export function RegisterScreen() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [awaitingConfirmation, setAwaitingConfirmation] = useState(false);
+  const [confirmCooldown, setConfirmCooldown] = useState(60);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
@@ -33,6 +34,7 @@ export function RegisterScreen() {
     setSubmitting(true);
     try {
       const res = await authApi.register({ name, email });
+      setConfirmCooldown(60);
       setAwaitingConfirmation(true);
       setInfoMessage(res.message);
     } catch (err) {
@@ -84,16 +86,36 @@ export function RegisterScreen() {
           />
 
           {!awaitingConfirmation ? (
-            <PrimaryButton
-              title="Register & Send Verification Code"
-              onPress={() => void handleRegister()}
-              loading={submitting}
-              disabled={submitting}
-              testID="register-submit-button"
-            />
+            <>
+              <PrimaryButton
+                title="Register & Send Verification Code"
+                onPress={() => void handleRegister()}
+                loading={submitting}
+                disabled={submitting}
+                testID="register-submit-button"
+              />
+              <PrimaryButton
+                title="Already registered? Enter confirmation code"
+                onPress={() => {
+                  if (!email.trim()) {
+                    setError("Enter your registered email address above first.");
+                    return;
+                  }
+                  setError(null);
+                  setConfirmCooldown(0);
+                  setAwaitingConfirmation(true);
+                  setInfoMessage(
+                    "Enter the 6-digit verification code from your Inbox or Spam/Junk folder, or tap Resend Verification Code."
+                  );
+                }}
+                variant="ghost"
+                testID="register-existing-confirm-button"
+              />
+            </>
           ) : (
             <EmailConfirmationSection
               email={email}
+              initialCooldown={confirmCooldown}
               onConfirmed={() => {
                 setInfoMessage(
                   "Email confirmed! You can now sign in with email OTP."

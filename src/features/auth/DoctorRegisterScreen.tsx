@@ -17,6 +17,7 @@ export function DoctorRegisterScreen() {
   const { authApi, syncState } = useAppSession();
 
   const [step, setStep] = useState<"register" | "confirm" | "done">("register");
+  const [confirmCooldown, setConfirmCooldown] = useState(60);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [specialty, setSpecialty] = useState("");
@@ -44,6 +45,7 @@ export function DoctorRegisterScreen() {
         experienceYears: Number(experienceYears),
         consultationFeeInr: Number(consultationFeeInr),
       });
+      setConfirmCooldown(60);
       setStep("confirm");
       setInfoMessage(res.message);
     } catch (err) {
@@ -161,6 +163,7 @@ export function DoctorRegisterScreen() {
                       return;
                     }
                     setError(null);
+                    setConfirmCooldown(0);
                     setStep("confirm");
                     setInfoMessage(
                       "Enter the 6-digit verification code from your Inbox or Spam/Junk folder, or tap Resend Code."
@@ -173,6 +176,7 @@ export function DoctorRegisterScreen() {
             ) : (
               <EmailConfirmationSection
                 email={email}
+                initialCooldown={confirmCooldown}
                 codeInputTestID="doc-register-code-input"
                 confirmButtonTestID="doc-confirm-register-button"
                 onConfirmed={() => {

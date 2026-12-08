@@ -628,6 +628,33 @@ describe("Stage M4 — Authentication & Admin Restriction Screens", () => {
         otp: "123456",
       });
     });
+    expect(loginView.getByText(/Didn't receive the OTP\?/i)).toBeTruthy();
+    await loginView.unmount();
+    await regView.unmount();
+
+    const confirmShortcutView = await render(
+      <AppSessionProvider overrides={overrides}>
+        <RegisterScreen />
+      </AppSessionProvider>
+    );
+    await fireEvent.changeText(
+      confirmShortcutView.getByTestId("register-email-input"),
+      "unconfirmed@example.com"
+    );
+    await fireEvent.press(
+      confirmShortcutView.getByTestId("register-existing-confirm-button")
+    );
+    await waitFor(() => {
+      expect(confirmShortcutView.getByTestId("register-code-input")).toBeTruthy();
+    });
+    await fireEvent.press(
+      confirmShortcutView.getByText("Resend Verification Code")
+    );
+    await waitFor(() => {
+      expect(authApi.resendRegistrationCode).toHaveBeenCalledWith({
+        email: "unconfirmed@example.com",
+      });
+    });
   });
 
   it("renders Admin Web-Only restriction screen and returns cleanly to login", async () => {
